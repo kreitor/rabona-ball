@@ -1,54 +1,46 @@
-import { CONFIG, type PlayerInput } from '../shared';
+import { BUTTONS, CONFIG, type Button, type PlayerInput } from '../shared';
 
 const I = CONFIG.input;
-const KICK_KEYS: readonly string[] = I.kickKeys;
-const GAME_KEYS = new Set([
-  ...KICK_KEYS,
-  'KeyW',
-  'KeyA',
-  'KeyS',
-  'KeyD',
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-]);
+const MOVE_KEYS = new Set<string>(Object.values(I.moveKeys));
+const KEY_TO_BUTTON = new Map<string, Button>();
+for (const b of BUTTONS) for (const code of I.keys[b]) KEY_TO_BUTTON.set(code, b);
 
 /**
  * Merges keyboard and the first connected gamepad (standard mapping) into a PlayerInput.
- * Screen-relative: the broadcast camera looks along -Z, so "up" on screen is -Z.
+ * Movement is arrow keys / left stick only, screen-relative: the broadcast camera looks
+ * along -Z, so "up" on screen is -Z. Action keys are bound in CONFIG.input.
  */
 export class InputManager {
-  private keys = new Set<string>();
-  /** Set on keydown so a press+release between two sim steps still registers as a tap. */
-  private kickLatch = false;
-  gamepadName: string | null = null;
+  private readonly keys = new Set<string>();
+  /** Set on keydown so a press+release between two sim steps still registers for one step. */
+  private readonly latched = new Set<Button>();
 
   constructor(target: Window = window) {
     target.addEventListener('keydown', (e) => {
-      if (!GAME_KEYS.has(e.code)) return;
+      const button = KEY_TO_BUTTON.get(e.code);
+      if (!button && !MOVE_KEYS.has(e.code)) return;
       e.preventDefault();
-      if (KICK_KEYS.includes(e.code) && !e.repeat) this.kickLatch = true;
+      if (button && !e.repeat) this.latched.add(button);
       this.keys.add(e.code);
     });
     target.addEventListener('keyup', (e) => this.keys.delete(e.code));
     target.addEventListener('blur', () => this.keys.clear());
   }
 
-  /** Read the current input for one sim step. Consumes the tap latch. */
+  /** Read the current input for one sim step. Consumes tap latches. */
   sample(): PlayerInput {
-    let x = 0;
-    let z = 0;
     const k = this.keys;
-    if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
-    if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
-    if (k.has('KeyS') || k.has('ArrowDown')) z += 1;
-    if (k.has('KeyW') || k.has('ArrowUp')) z -= 1;
-    let kick = this.kickLatch || KICK_KEYS.some((code) => k.has(code));
-    this.kickLatch = false;
+    const mk = I.moveKeys;
+    let x = (k.has(mk.right) ? 1 : 0) - (k.has(mk.left) ? 1 : 0);
+    let z = (k.has(mk.down) ? 1 : 0) - (k.has(mk.up) ? 1 : 0);
+
+    const input = { ...NO_BUTTONS };
+    for (const b of BUTTONS) {
+      input[b] = this.latched.has(b) || I.keys[b].some((code) => k.has(code));
+    }
+    this.latched.clear();
 
     const pad = firstGamepad();
-    this.gamepadName = pad?.id ?? null;
     if (pad) {
       const [sx, sz] = radialDeadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0, I.stickDeadzone);
       x += sx;
@@ -58,9 +50,11 @@ export class InputManager {
       if (pad.buttons[14]?.pressed) x -= 1;
       if (pad.buttons[13]?.pressed) z += 1;
       if (pad.buttons[12]?.pressed) z -= 1;
-      for (const i of I.gamepadKickButtons) {
-        const b = pad.buttons[i];
-        if (b && (b.pressed || b.value > I.triggerThreshold)) kick = true;
+      for (const b of BUTTONS) {
+        for (const i of I.gamepad[b]) {
+          const btn = pad.buttons[i];
+          if (btn && (btn.pressed || btn.value > I.triggerThreshold)) input[b] = true;
+        }
       }
     }
 
@@ -69,9 +63,17 @@ export class InputManager {
       x /= len;
       z /= len;
     }
-    return { moveX: x, moveZ: z, kick };
+    return { moveX: x, moveZ: z, ...input };
   }
 }
+
+const NO_BUTTONS: Record<Button, boolean> = {
+  primary: false,
+  secondary: false,
+  shoot: false,
+  keeperRush: false,
+  sprint: false,
+};
 
 function firstGamepad(): Gamepad | null {
   if (!navigator.getGamepads) return null;

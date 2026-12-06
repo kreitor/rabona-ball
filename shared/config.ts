@@ -70,8 +70,12 @@ export const CONFIG = {
     turnRate: 14,
     /** Stick magnitude needed before the player turns to face the input. */
     turnInputThreshold: 0.15,
-    /** Movement speed multiplier while the kick button is held (charging). */
+    /** Movement speed multiplier while sprinting (E). */
+    sprintMultiplier: 1.35,
+    /** Movement speed multiplier while the shoot button is held (charging). */
     chargeSpeedMultiplier: 0.55,
+    /** Auto-follow (defending, X): stop this far from the ball, measured between surfaces. */
+    followStandOff: 0.35,
     /** Restitution of ball-vs-body contacts. Low values make dribbling feel sticky. */
     ballRestitution: 0.25,
     kickoffX: -2,
@@ -84,10 +88,10 @@ export const CONFIG = {
     coneDeg: 140,
     /** Ball must be lower than this to be kickable. */
     maxBallHeight: 1.0,
-    /** A press released within this time is a tap → ground pass. */
-    tapMaxTime: 0.18,
-    /** Additional hold time to reach full shot power. */
+    /** Hold time on the shoot button to reach full shot power. */
     maxChargeTime: 0.9,
+    /** A pass/lob/shot requested slightly before the ball is in reach still fires within this window. */
+    bufferTime: 0.15,
     /** Minimum time between kicks. */
     cooldown: 0.25,
     /** Fraction of the player's velocity added to the kicked ball. */
@@ -97,6 +101,11 @@ export const CONFIG = {
       /** Small upward velocity; keep below ball.groundedVy for a true ground pass. */
       lift: 0,
     },
+    /** High pass (lob). */
+    lob: {
+      speed: 13,
+      liftDeg: 38,
+    },
     shot: {
       minSpeed: 14,
       maxSpeed: 29,
@@ -105,9 +114,108 @@ export const CONFIG = {
     },
   },
 
+  slide: {
+    /** Sliding tackle (defending, D). */
+    speed: 9.5,
+    duration: 0.45,
+    /** Deceleration while sliding (m/s²). */
+    friction: 9,
+    /** Time on the ground after a slide before the player can move again. */
+    recoverTime: 0.35,
+    cooldown: 0.6,
+    /** Extra reach beyond touching distance while sliding. */
+    reach: 0.45,
+    /** Speed the ball pops forward at when a slide connects (the slider then takes control). */
+    ballSpeed: 4.5,
+  },
+
+  /** Ball control ("magnet"): the player in control keeps the ball just in front of their feet. */
+  control: {
+    /** Gain control of a loose ball within this gap (between body and ball surfaces)... */
+    pickupReach: 0.35,
+    /** ...if it is moving slower than this relative to the player. Faster balls need body contact (interception). */
+    pickupMaxSpeed: 6,
+    /** Ball must be lower than this to be controlled. */
+    maxHeight: 0.9,
+    /** On an interception, this fraction of the ball's relative speed is killed (first touch). */
+    trapDamping: 0.75,
+    /** Where the ball is held: this far ahead of the body surface. */
+    dribbleGap: 0.15,
+    /** Spring toward the dribble point. Kept soft so the ball still feels free. */
+    stiffness: 55,
+    damping: 11,
+    /** Cap on the magnet's acceleration (m/s²): "a little" magnet. */
+    maxAccel: 28,
+    /** Control is lost if the ball gets this far from the body surface. */
+    releaseGap: 1.0,
+    /** After kicking, the kicker can't regain control for this long. */
+    kickLockout: 0.35,
+  },
+
+  keeper: {
+    /** Distance the keeper stands off the goal line toward the ball. */
+    lineOffset: 1.2,
+    /** Pressing W while defending sends the keeper at the ball for this long. */
+    rushTime: 1.2,
+    /** Keepers come out on their own for a loose or carried ball this close to them. */
+    claimRange: 3.5,
+  },
+
+  /** 5v5 sandbox AI. Players not under human control generate their own PlayerInput. */
+  ai: {
+    /** Formation slots shift toward the ball by these fractions. */
+    shiftX: 0.45,
+    shiftZ: 0.3,
+    /** Within this distance of a formation slot a player stops. */
+    arriveRadius: 0.4,
+    /** An AI defender slides when the opponent's ball is closer than this. */
+    slideRange: 1.6,
+    /** AI carriers shoot when this close to the goal they attack. */
+    shootRange: 9,
+    /** A loose ball from a teammate passing within this distance of an AI player is run onto. */
+    receiveRadius: 3,
+    /** Charge time an AI holds before releasing a shot (s). */
+    shotCharge: 0.5,
+    /** Human control switches to a teammate only if they are this much closer to the ball. */
+    switchHysteresis: 2,
+  },
+
+  /**
+   * 5v5 formation for the home team (attacking +X); the away team mirrors it.
+   * The first slot is the keeper. The last slot takes the kickoff.
+   */
+  formation: [
+    { x: -13.8, z: 0 },
+    { x: -9, z: -4 },
+    { x: -9, z: 4 },
+    { x: -5, z: 0 },
+    { x: -1, z: 0 },
+  ],
+
   match: {
     /** Pause after a goal before the kickoff reset. */
     goalCelebrationTime: 2.0,
+    /** Match length; the clock counts down and pauses during goal celebrations. */
+    duration: 180,
+  },
+
+  /** Team identity shown in the HUD. `home` attacks +X and is the local player's team. */
+  teams: {
+    home: {
+      abbr: 'TMA',
+      color: '#751a1a',
+      keeperColor: '#2b2f3a',
+      /** Shirt numbers by formation slot; slot 0 is the keeper. */
+      numbers: [1, 4, 5, 8, 9],
+      player: { number: 9, name: 'Player A' },
+    },
+    away: {
+      abbr: 'TMB',
+      color: '#b7cc6b',
+      keeperColor: '#d98e2b',
+      numbers: [1, 2, 3, 6, 7],
+      player: { number: 7, name: 'Player B' },
+    },
   },
 
   // ---------------------------------------------------------------- client only
@@ -157,7 +265,9 @@ export const CONFIG = {
     netCellSize: 0.15,
     ballColorA: '#f5f5f5',
     ballColorB: '#1a1a1a',
-    playerColor: 0xd8432f,
+    /** How far the player model tips back during a sliding tackle (radians). */
+    slideLean: 1.25,
+    controlMarkerColor: '#ffffff',
     chargeColorLow: '#ffd23f',
     chargeColorHigh: '#ff4d2e',
   },
@@ -165,11 +275,33 @@ export const CONFIG = {
   input: {
     /** Radial deadzone for the left stick. */
     stickDeadzone: 0.18,
-    /** Standard-mapping button indices that kick: 0 = A/Cross, 2 = X/Square, 7 = RT/R2. */
-    gamepadKickButtons: [0, 2, 7],
     /** Analog trigger threshold for buttons that report a value. */
     triggerThreshold: 0.3,
-    kickKeys: ['Space', 'KeyJ', 'KeyK'],
+    /** Movement is arrow keys only. */
+    moveKeys: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
+    /**
+     * Context buttons. Meaning depends on whether your team has the ball:
+     *   primary    X  attack: pass        defence: follow the opponent on the ball
+     *   secondary  D  attack: high pass   defence: sliding tackle
+     *   shoot      A  attack: shoot (hold to charge)
+     *   keeperRush W  defence: keeper rushes toward the ball
+     *   sprint     E  always
+     */
+    keys: {
+      primary: ['KeyX'],
+      secondary: ['KeyD'],
+      shoot: ['KeyA'],
+      keeperRush: ['KeyW'],
+      sprint: ['KeyE'],
+    },
+    /** Standard-mapping gamepad buttons: 0 A, 1 B, 2 X, 3 Y, 5 RB, 7 RT. */
+    gamepad: {
+      primary: [0],
+      secondary: [3],
+      shoot: [1],
+      keeperRush: [2],
+      sprint: [5, 7],
+    },
   },
 } as const;
 

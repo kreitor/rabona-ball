@@ -1,15 +1,41 @@
+@font-face {
+  font-family: 'BBH Bogle';
+  src: url('./fonts/BBHBogle-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  /* HUD tokens (from the Figma "GAME" frame) */
+  --hud-font: 'BBH Bogle', system-ui, sans-serif;
+  --hud-ink: #1e2130; /* borders, team abbreviations */
+  --hud-panel: #202a35; /* dark boxes, score digits */
+  --hud-paper: #ffffff;
+  --hud-border: 3px; /* Figma strokes sit inside the box, so paddings below are design padding minus this */
+  --hud-inset: 24px;
+  --hud-box-height: 48px;
+  --hud-tracking: 0.03em;
+
+  /* Power bar: four segments, each a gradient that continues where the previous one stopped. */
+  --power-c0: #90de86;
+  --power-c1: #b7cc6b;
+  --power-c2: #ccaf6b;
+  --power-c3: #cc8b6b;
+  --power-c4: #cc6b6b;
+  /* "weak" state: first segment only partly filled uses a deeper green. */
+  --power-weak: #4cb040;
+  --power-track: rgba(255, 255, 255, 0.15);
+}
+
 html,
 body {
   margin: 0;
   height: 100%;
   overflow: hidden;
   background: #0d1420;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
-  color: #fff;
+  font-family: var(--hud-font);
+  color: var(--hud-paper);
 }
 
 #game {
@@ -22,75 +48,242 @@ body {
   position: fixed;
   inset: 0;
   pointer-events: none;
+  user-select: none;
 }
 
-#score {
+/* ------------------------------------------------------------ boxes */
+
+.hud-box {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--hud-border) solid var(--hud-ink);
+  background: var(--hud-paper);
+  color: var(--hud-ink);
+  line-height: normal;
+  letter-spacing: var(--hud-tracking);
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+}
+
+.hud-box--dark {
+  background: var(--hud-panel);
+  color: var(--hud-paper);
+}
+
+/* ------------------------------------------------------------ top left: clock + scoreboard */
+
+.hud-top-left {
   position: absolute;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 18px;
-  border-radius: 6px;
-  background: rgba(10, 16, 26, 0.75);
+  top: var(--hud-inset);
+  left: var(--hud-inset);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.hud-time {
+  height: var(--hud-box-height);
+  padding: 0 9px;
   font-size: 28px;
-  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
 }
-#score .sep {
-  margin: 0 10px;
-  opacity: 0.6;
+
+.hud-scoreboard,
+.hud-team {
+  display: flex;
+  align-items: center;
+  gap: 3px;
 }
+
+.hud-team-name {
+  position: relative;
+  height: var(--hud-box-height);
+  padding: 0 13px;
+  font-size: 24px;
+}
+
+/* Team colour strip, 1px in from the outer edge, painted over the bottom border. */
+.hud-team-name::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: -2px;
+  height: 3px;
+  background: var(--team-color);
+}
+
+.hud-score {
+  width: 44px;
+  height: var(--hud-box-height);
+  padding: 0;
+  font-size: 32px;
+  color: var(--hud-panel);
+}
+
+/* ------------------------------------------------------------ top right: mode switch (not in the design;
+   built from the scoreboard's boxes: the active option is the dark box) */
+
+.hud-top-right {
+  position: absolute;
+  top: var(--hud-inset);
+  right: var(--hud-inset);
+}
+
+.hud-mode {
+  display: flex;
+  gap: 3px;
+}
+
+.hud-mode-option {
+  height: var(--hud-box-height);
+  min-width: 64px;
+  padding: 0 13px;
+  font-family: inherit;
+  font-size: 24px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.hud-mode-option[aria-checked='true'] {
+  background: var(--hud-panel);
+  color: var(--hud-paper);
+  cursor: default;
+}
+.hud-mode-option[aria-checked='false']:hover {
+  background: #e9edf2;
+}
+.hud-mode-option:focus-visible {
+  outline: 2px solid var(--hud-paper);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------ bottom: player panels */
+
+.hud-player {
+  position: absolute;
+  bottom: var(--hud-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hud-player--left {
+  left: var(--hud-inset);
+}
+.hud-player--right {
+  right: var(--hud-inset);
+}
+
+.hud-player-row {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-player-number,
+.hud-player-name {
+  height: 29px;
+  padding: 0 5px;
+  font-size: 18px;
+}
+.hud-player-number {
+  width: 32px;
+}
+.hud-player-name {
+  width: 160px;
+  justify-content: flex-start;
+}
+
+.hud-power {
+  display: flex;
+  gap: 1px;
+  width: 100%;
+  height: 4px;
+  /* The design's stroke is outside the 200x4 bar. */
+  outline: var(--hud-border) solid var(--hud-ink);
+  background: var(--hud-panel);
+}
+
+.hud-power-seg {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  background: var(--power-track);
+}
+
+.hud-power-fill {
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+}
+.hud-power-seg:nth-child(1) .hud-power-fill {
+  background: linear-gradient(90deg, var(--power-c0), var(--power-c1));
+}
+.hud-power-seg:nth-child(1) .hud-power-fill.is-weak {
+  background: linear-gradient(90deg, var(--power-c0), var(--power-weak));
+}
+.hud-power-seg:nth-child(2) .hud-power-fill {
+  background: linear-gradient(90deg, var(--power-c1), var(--power-c2));
+}
+.hud-power-seg:nth-child(3) .hud-power-fill {
+  background: linear-gradient(90deg, var(--power-c2), var(--power-c3));
+}
+.hud-power-seg:nth-child(4) .hud-power-fill {
+  background: linear-gradient(90deg, var(--power-c3), var(--power-c4));
+}
+
+/* ------------------------------------------------------------ banner + help (not in the design) */
 
 #banner {
   position: absolute;
   top: 30%;
-  width: 100%;
-  text-align: center;
-  font-size: clamp(48px, 10vw, 120px);
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+  left: 50%;
+  padding: 20px 28px;
+  font-size: clamp(32px, 7vw, 72px);
   opacity: 0;
-  transform: scale(0.8);
+  transform: translate(-50%, -50%) scale(0.85);
   transition:
     opacity 0.2s,
     transform 0.2s;
 }
 #banner.show {
   opacity: 1;
-  transform: scale(1);
-}
-
-#charge {
-  position: absolute;
-  bottom: 64px;
-  left: 50%;
-  width: min(320px, 60vw);
-  height: 12px;
-  transform: translateX(-50%);
-  border-radius: 6px;
-  background: rgba(10, 16, 26, 0.7);
-  overflow: hidden;
-  opacity: 0;
-  transition: opacity 0.1s;
-}
-#charge.show {
-  opacity: 1;
-}
-#charge-fill {
-  width: 0;
-  height: 100%;
-  background: linear-gradient(90deg, #ffd23f, #ff4d2e);
+  transform: translate(-50%, -50%) scale(1);
 }
 
 #help {
   position: absolute;
-  bottom: 16px;
-  width: 100%;
-  padding: 0 16px;
-  box-sizing: border-box;
-  text-align: center;
-  font-size: 13px;
-  opacity: 0.75;
+  top: calc(var(--hud-inset) + var(--hud-box-height) + 16px);
+  left: var(--hud-inset);
+  right: var(--hud-inset);
+  font-size: 14px;
+  letter-spacing: var(--hud-tracking);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  transition: opacity 0.6s;
+}
+#help.hidden {
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------ small screens */
+
+@media (max-width: 520px) {
+  :root {
+    --hud-inset: 16px;
+  }
+  /* Only one controllable player for now; keep the screen clear on phones. */
+  .hud-player--right {
+    display: none;
+  }
+  /* No room beside the scoreboard: drop the mode switch below it. */
+  .hud-top-right {
+    top: calc(var(--hud-inset) + var(--hud-box-height) + 8px);
+    left: var(--hud-inset);
+    right: auto;
+  }
+  #help {
+    display: none;
+  }
 }

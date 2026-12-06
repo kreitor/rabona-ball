@@ -14,6 +14,27 @@ npm run format     # apply Prettier
 npm run build      # production bundle in dist/
 ```
 
+## Controls
+
+| Key                 | Your team has the ball (or it's loose) | Opponent has the ball   |
+| ------------------- | -------------------------------------- | ----------------------- |
+| Arrows / left stick | Move                                   | Move                    |
+| E                   | Sprint                                 | Sprint                  |
+| X                   | Pass                                   | Follow the ball carrier |
+| D                   | High pass                              | Sliding tackle          |
+| A (hold)            | Shoot (power bar charges)              | —                       |
+| W                   | —                                      | Keeper rushes the ball  |
+
+Gamepad buttons are mapped in `CONFIG.input.gamepad`. The ball is gently "magnetised" to the
+player controlling it: you gain control by picking up a nearby slow ball, intercepting a pass or
+shot, or winning a sliding tackle. A controlled ball can only be won back with a tackle.
+
+## Modes
+
+The switch in the top-right corner picks **Solo** (one player and a ball) or the **5v5** sandbox
+(keeper + 4 outfield a side, everyone you aren't controlling run by a simple AI; your control
+follows the ball to the nearest home outfielder).
+
 ## CI and demo deploys
 
 - `.github/workflows/ci.yml` runs `npm run check` and `npm run build` on every PR and push to `main`.
@@ -32,9 +53,12 @@ or use `Math.random` / `Date.now`, so the sim stays deterministic and can later 
   - `config.ts`: **every tuning value** (sim, field, ball, player, kick, camera, render, input)
   - `sim.ts`: `createMatch` / `stepMatch(state, input, dt)`: fixed-step, deterministic
   - `ball.ts`: gravity, quadratic air drag, rolling friction, bounces, walls, goal nets, posts
-  - `player.ts`: capsule movement, tap-to-pass / hold-to-shoot kick
+  - `player.ts`: movement, sprint, pass / high pass / charged shot, sliding tackle
+  - `control.ts`: ball ownership and the dribble magnet
+  - `ai.ts`: 5v5 sandbox AI (drives the same inputs a human does)
 - `client/`: Three.js renderer. Runs the sim at 60 Hz with an accumulator and interpolates between the previous and current states.
   - `camera.ts`: side-on broadcast camera following the ball with exponential smoothing
   - `input.ts`: keyboard + Gamepad API (standard mapping)
+  - `hud.ts`: HUD overlay implemented from the Figma "GAME" frame and power bar states
 
 Axes: +X along the pitch, +Z toward the camera, +Y up.

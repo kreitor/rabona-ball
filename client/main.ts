@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import {
-  chargeRatio,
   CONFIG,
   createMatch,
+  restartMatch,
   SIM_DT,
   stepMatch,
+  type GameMode,
   type MatchEvent,
-  type MatchState,
 } from '../shared';
 import { buildArena } from './arena';
 import { BroadcastCamera } from './camera';
+import { Hud } from './hud';
 import { InputManager } from './input';
 import { captureSnapshot, createSnapshot, MatchView } from './view';
 
@@ -54,47 +55,45 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---------------------------------------------------------------- HUD
-const hud = {
-  home: document.getElementById('score-home')!,
-  away: document.getElementById('score-away')!,
-  banner: document.getElementById('banner')!,
-  charge: document.getElementById('charge')!,
-  chargeFill: document.getElementById('charge-fill')!,
-  pad: document.getElementById('pad-status')!,
-};
+const hud = new Hud(setMode);
 
 function onEvent(e: MatchEvent): void {
-  switch (e.type) {
-    case 'goal':
-      hud.banner.textContent = 'GOAL!';
-      hud.banner.classList.add('show');
-      break;
-    case 'kickoff':
-      hud.banner.classList.remove('show');
-      cam.cut();
-      break;
-    case 'kick':
-    case 'bounce':
-      // Hook for audio / particles.
-      break;
-  }
-}
-
-function updateHud(state: MatchState, padName: string | null): void {
-  hud.home.textContent = String(state.score.home);
-  hud.away.textContent = String(state.score.away);
-  const charge = chargeRatio(state.player);
-  hud.charge.classList.toggle('show', state.player.kickHeld);
-  hud.chargeFill.style.width = `${charge * 100}%`;
-  hud.pad.textContent = padName ? ` · 🎮 ${padName.split('(')[0].trim()}` : '';
+  hud.onEvent(e);
+  if (e.type === 'kickoff') cam.cut();
 }
 
 // ---------------------------------------------------------------- fixed-step loop
 const input = new InputManager();
-const state = createMatch();
+const MODE_KEY = 'rabona-ball:mode';
+let state = createMatch(loadMode());
 const prev = captureSnapshot(state, createSnapshot());
+hud.setMode(state.mode);
+
+/** Switch between 'solo' (one player + ball) and the '5v5' sandbox: starts a fresh match. */
+function setMode(mode: GameMode): void {
+  if (mode === state.mode) return;
+  state = createMatch(mode);
+  captureSnapshot(state, prev);
+  cam.cut();
+  hud.setMode(mode);
+  try {
+    localStorage.setItem(MODE_KEY, mode);
+  } catch {
+    // storage unavailable (private mode etc.): the choice just isn't remembered
+  }
+  Object.assign(window, { __match: state });
+}
+
+function loadMode(): GameMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === '5v5' ? '5v5' : 'solo';
+  } catch {
+    return 'solo';
+  }
+}
 
 let accumulator = 0;
+let actionWasDown = false;
 let lastTime = performance.now();
 
 function frame(now: number): void {
@@ -105,7 +104,12 @@ function frame(now: number): void {
   let steps = 0;
   while (accumulator >= SIM_DT && steps < CONFIG.sim.maxStepsPerFrame) {
     captureSnapshot(state, prev);
-    stepMatch(state, input.sample(), SIM_DT);
+    const cmd = input.sample();
+    // At full time, pressing pass, high pass or shoot starts a new match.
+    const actionDown = cmd.primary || cmd.secondary || cmd.shoot;
+    if (state.phase === 'fulltime' && actionDown && !actionWasDown) restartMatch(state);
+    actionWasDown = actionDown;
+    stepMatch(state, cmd, SIM_DT);
     for (const e of state.events) onEvent(e);
     accumulator -= SIM_DT;
     steps++;
@@ -115,7 +119,7 @@ function frame(now: number): void {
   const alpha = accumulator / SIM_DT;
   view.update(prev, state, alpha);
   cam.update(view.ballRenderPos, state.ball.vel, frameDt);
-  updateHud(state, input.gamepadName);
+  hud.update(state);
 
   renderer.render(scene, cam.camera);
   requestAnimationFrame(frame);

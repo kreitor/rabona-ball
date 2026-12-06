@@ -1,6 +1,6 @@
 export * from './config';
 export * from './math';
 export * from './types';
-export { createMatch, resetKickoff, stepMatch } from './sim';
-export { chargeRatio } from './player';
+export { createMatch, humanPlayer, resetKickoff, restartMatch, stepMatch } from './sim';
+export { chargeRatio, isSliding, playContext } from './player';
 export { isGrounded } from './ball';

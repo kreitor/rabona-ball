@@ -9,15 +9,70 @@
   <body>
     <canvas id="game"></canvas>
     <div id="hud">
-      <div id="score">
-        <span id="score-home">0</span><span class="sep">–</span><span id="score-away">0</span>
+      <div class="hud-top-left">
+        <div class="hud-box hud-box--dark hud-time" id="clock">00:00</div>
+        <div class="hud-scoreboard">
+          <div class="hud-team">
+            <div class="hud-box hud-team-name" data-team="home"></div>
+            <div class="hud-box hud-score" id="score-home">0</div>
+          </div>
+          <div class="hud-team">
+            <div class="hud-box hud-score" id="score-away">0</div>
+            <div class="hud-box hud-team-name" data-team="away"></div>
+          </div>
+        </div>
       </div>
-      <div id="banner"></div>
-      <div id="charge"><div id="charge-fill"></div></div>
+
+      <div class="hud-top-right">
+        <div class="hud-mode" role="radiogroup" aria-label="Game mode">
+          <button
+            type="button"
+            class="hud-box hud-mode-option"
+            data-mode="solo"
+            role="radio"
+            aria-checked="true"
+          >
+            Solo
+          </button>
+          <button
+            type="button"
+            class="hud-box hud-mode-option"
+            data-mode="5v5"
+            role="radio"
+            aria-checked="false"
+          >
+            5v5
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-player hud-player--left" data-team="home">
+        <div class="hud-player-row">
+          <div class="hud-box hud-box--dark hud-player-number"></div>
+          <div class="hud-box hud-box--dark hud-player-name"></div>
+        </div>
+        <div class="hud-power" id="power-home">
+          <div class="hud-power-seg"><div class="hud-power-fill"></div></div>
+          <div class="hud-power-seg"><div class="hud-power-fill"></div></div>
+          <div class="hud-power-seg"><div class="hud-power-fill"></div></div>
+          <div class="hud-power-seg"><div class="hud-power-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-player hud-player--right" data-team="away">
+        <div class="hud-player-row">
+          <div class="hud-box hud-box--dark hud-player-number"></div>
+          <div class="hud-box hud-box--dark hud-player-name"></div>
+        </div>
+        <!-- No controllable away player yet: an empty bar, as in the design. -->
+        <div class="hud-power hud-power--empty"></div>
+      </div>
+
+      <div id="banner" class="hud-box hud-box--dark"></div>
       <div id="help">
-        <b>Move</b> WASD / arrows / left stick &nbsp;·&nbsp; <b>Kick</b> Space / J / gamepad A or RT — tap to
-        pass, hold to charge a shot
-        <span id="pad-status"></span>
+        Move: arrows / left stick &nbsp;·&nbsp; Sprint: E<br />
+        Attack — X pass · D high pass · A shoot (hold to charge)<br />
+        Defence — X follow ball carrier · D sliding tackle · W keeper rush
       </div>
     </div>
     <script type="module" src="/client/main.ts"></script>
