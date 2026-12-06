@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rabona Ball</title>
+    <link rel="stylesheet" href="/client/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div id="score">
+        <span id="score-home">0</span><span class="sep">–</span><span id="score-away">0</span>
+      </div>
+      <div id="banner"></div>
+      <div id="charge"><div id="charge-fill"></div></div>
+      <div id="help">
+        <b>Move</b> WASD / arrows / left stick &nbsp;·&nbsp; <b>Kick</b> Space / J / gamepad A or RT — tap to
+        pass, hold to charge a shot
+        <span id="pad-status"></span>
+      </div>
+    </div>
+    <script type="module" src="/client/main.ts"></script>
+  </body>
+</html>

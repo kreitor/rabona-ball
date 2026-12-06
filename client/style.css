@@ -1,0 +1,96 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0d1420;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  color: #fff;
+}
+
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+#score {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 18px;
+  border-radius: 6px;
+  background: rgba(10, 16, 26, 0.75);
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+#score .sep {
+  margin: 0 10px;
+  opacity: 0.6;
+}
+
+#banner {
+  position: absolute;
+  top: 30%;
+  width: 100%;
+  text-align: center;
+  font-size: clamp(48px, 10vw, 120px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+#banner.show {
+  opacity: 1;
+  transform: scale(1);
+}
+
+#charge {
+  position: absolute;
+  bottom: 64px;
+  left: 50%;
+  width: min(320px, 60vw);
+  height: 12px;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  background: rgba(10, 16, 26, 0.7);
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+#charge.show {
+  opacity: 1;
+}
+#charge-fill {
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #ffd23f, #ff4d2e);
+}
+
+#help {
+  position: absolute;
+  bottom: 16px;
+  width: 100%;
+  padding: 0 16px;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 13px;
+  opacity: 0.75;
+}

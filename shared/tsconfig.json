@@ -1,0 +1,10 @@
+{
+  // The simulation must stay renderer- and browser-agnostic: no DOM lib, no ambient types.
+  // Importing three or anything from client/ here is a bug.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["."]
+}
