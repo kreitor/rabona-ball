@@ -1,0 +1,53 @@
+{
+  "format": "kit-room-player",
+  "version": 1,
+  "name": "6-adrian-carmona",
+  "body": "sculpted",
+  "units": "meters",
+  "height": 1.8,
+  "forward": "+Z",
+  "up": "+Y",
+  "texture": {
+    "file": "texture.png",
+    "width": 512,
+    "height": 512,
+    "source": "generated"
+  },
+  "player": {
+    "first": "Adrián",
+    "last": "Carmona",
+    "num": 6,
+    "pos": "MID"
+  },
+  "face": {
+    "skin": 2,
+    "hair": 1,
+    "hc": 1,
+    "eyes": 0,
+    "ec": 0,
+    "brows": 3,
+    "nose": 2,
+    "mouth": 1,
+    "beard": 2,
+    "head": 0
+  },
+  "joints": [
+    "Hips",
+    "Spine",
+    "Neck",
+    "Head",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot"
+  ],
+  "triangles": 9028
+}

@@ -1,0 +1,53 @@
+{
+  "format": "kit-room-player",
+  "version": 1,
+  "name": "4-unai-pastor",
+  "body": "sculpted",
+  "units": "meters",
+  "height": 1.8,
+  "forward": "+Z",
+  "up": "+Y",
+  "texture": {
+    "file": "texture.png",
+    "width": 512,
+    "height": 512,
+    "source": "generated"
+  },
+  "player": {
+    "first": "Unai",
+    "last": "Pastor",
+    "num": 4,
+    "pos": "DEF"
+  },
+  "face": {
+    "skin": 5,
+    "hair": 4,
+    "hc": 1,
+    "eyes": 1,
+    "ec": 2,
+    "brows": 3,
+    "nose": 3,
+    "mouth": 3,
+    "beard": 2,
+    "head": 0
+  },
+  "joints": [
+    "Hips",
+    "Spine",
+    "Neck",
+    "Head",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot"
+  ],
+  "triangles": 9028
+}

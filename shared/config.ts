@@ -302,23 +302,23 @@ export const CONFIG = {
       color: '#d62e88',
       keeperColor: '#f4c430',
       /** Shirt numbers by formation slot; slot 0 is the keeper. */
-      numbers: [19, 19, 11, 11, 9],
+      numbers: [1, 4, 19, 11, 9],
       /**
-       * Player model folder in public/assets/players for each formation slot. Only three players
-       * exist so far, so two slots reuse a model (and its number). The keeper's kit is recoloured.
+       * Player model folder in public/assets/players for each formation slot (keeper, defender,
+       * defender, midfielder, forward). Every player is a Kit Room export on the same base model.
        */
-      models: ['19-luis-blanco', '19-luis-blanco', '11-ramon-ramirez', '11-ramon-ramirez', '9-diego-navarro'],
+      models: ['1-lucas-sanchez', '4-unai-pastor', '19-luis-blanco', '11-ramon-ramirez', '9-diego-navarro'],
       /** Solo mode. */
       player: { number: 9, name: 'Diego Navarro', model: '9-diego-navarro' },
     },
     away: {
-      abbr: 'TMB',
-      color: '#b7cc6b',
-      keeperColor: '#d98e2b',
+      /** Real Altozano, the AI team: black and white halves, green keeper. */
+      abbr: 'ALT',
+      color: '#f1f1f1',
+      keeperColor: '#0f7b3e',
       numbers: [1, 2, 3, 6, 7],
-      /** No models yet: the away team renders as capsules. */
-      models: [] as string[],
-      player: { number: 7, name: 'Player B', model: null as string | null },
+      models: ['1-ramon-crespo', '2-tomas-saez', '3-raul-ramos', '6-adrian-carmona', '7-sergio-flores'],
+      player: { number: 7, name: 'S. Flores', model: '7-sergio-flores' as string | null },
     },
   },
 

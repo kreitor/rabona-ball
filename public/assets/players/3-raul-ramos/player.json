@@ -1,0 +1,53 @@
+{
+  "format": "kit-room-player",
+  "version": 1,
+  "name": "3-raul-ramos",
+  "body": "sculpted",
+  "units": "meters",
+  "height": 1.8,
+  "forward": "+Z",
+  "up": "+Y",
+  "texture": {
+    "file": "texture.png",
+    "width": 512,
+    "height": 512,
+    "source": "generated"
+  },
+  "player": {
+    "first": "Raúl",
+    "last": "Ramos",
+    "num": 3,
+    "pos": "DEF"
+  },
+  "face": {
+    "skin": 0,
+    "hair": 6,
+    "hc": 4,
+    "eyes": 1,
+    "ec": 1,
+    "brows": 2,
+    "nose": 2,
+    "mouth": 3,
+    "beard": 1,
+    "head": 3
+  },
+  "joints": [
+    "Hips",
+    "Spine",
+    "Neck",
+    "Head",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot"
+  ],
+  "triangles": 9028
+}

@@ -1,0 +1,53 @@
+{
+  "format": "kit-room-player",
+  "version": 1,
+  "name": "1-lucas-sanchez",
+  "body": "sculpted",
+  "units": "meters",
+  "height": 1.8,
+  "forward": "+Z",
+  "up": "+Y",
+  "texture": {
+    "file": "texture.png",
+    "width": 512,
+    "height": 512,
+    "source": "generated"
+  },
+  "player": {
+    "first": "Lucas",
+    "last": "Sánchez",
+    "num": 1,
+    "pos": "GK"
+  },
+  "face": {
+    "skin": 3,
+    "hair": 6,
+    "hc": 5,
+    "eyes": 2,
+    "ec": 0,
+    "brows": 0,
+    "nose": 1,
+    "mouth": 2,
+    "beard": 3,
+    "head": 3
+  },
+  "joints": [
+    "Hips",
+    "Spine",
+    "Neck",
+    "Head",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot"
+  ],
+  "triangles": 9028
+}

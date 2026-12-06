@@ -1,0 +1,53 @@
+{
+  "format": "kit-room-player",
+  "version": 1,
+  "name": "2-tomas-saez",
+  "body": "sculpted",
+  "units": "meters",
+  "height": 1.8,
+  "forward": "+Z",
+  "up": "+Y",
+  "texture": {
+    "file": "texture.png",
+    "width": 512,
+    "height": 512,
+    "source": "generated"
+  },
+  "player": {
+    "first": "Tomás",
+    "last": "Sáez",
+    "num": 2,
+    "pos": "DEF"
+  },
+  "face": {
+    "skin": 0,
+    "hair": 3,
+    "hc": 3,
+    "eyes": 0,
+    "ec": 2,
+    "brows": 1,
+    "nose": 2,
+    "mouth": 0,
+    "beard": 1,
+    "head": 3
+  },
+  "joints": [
+    "Hips",
+    "Spine",
+    "Neck",
+    "Head",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot"
+  ],
+  "triangles": 9028
+}

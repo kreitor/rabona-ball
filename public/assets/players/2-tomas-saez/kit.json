@@ -1,0 +1,18 @@
+{
+  "format": "kit-room-team",
+  "version": 1,
+  "team": "Real Altozano",
+  "short": "ALT",
+  "kit": {
+    "pattern": "halves",
+    "main": "#111111",
+    "second": "#f1f1f1",
+    "sleeves": "main",
+    "shorts": "#111111",
+    "socks": "#f1f1f1",
+    "boots": "#f1f1f1",
+    "number": "#ffffff",
+    "keeper": "#0f7b3e",
+    "nameOnBack": true
+  }
+}
