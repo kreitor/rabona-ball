@@ -175,6 +175,11 @@ export class Hud {
     }
   }
 
+  /** Show the controlled player's number and name again (they may have changed). */
+  refreshPlayer(): void {
+    this.last.who = '';
+  }
+
   /** A new match: forget everything shown for the old one. */
   reset(): void {
     this.banner.classList.remove('show');

@@ -444,6 +444,11 @@ export const CONFIG = {
      *   switchPlayer Q  defence: change to another teammate
      *   sprint     E  always
      */
+    /**
+     * My Player's goal celebration (client only, never sent to the sim): after your team scores,
+     * press during the goal celebration.
+     */
+    celebrate: ['KeyC'],
     keys: {
       primary: ['KeyX'],
       secondary: ['KeyD'],

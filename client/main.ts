@@ -8,16 +8,19 @@ import {
   stepMatch,
   type GameMode,
   type MatchEvent,
+  type MatchState,
   type PlayerInput,
   type SetPiece,
 } from '../shared';
 import { buildArena } from './arena';
 import { Sfx } from './audio';
 import { BroadcastCamera } from './camera';
+import { CustomizeMenu } from './customize';
 import { Hud } from './hud';
 import { InputManager } from './input';
 import { MainMenu } from './menu';
 import { PauseMenu } from './pause';
+import { loadMyPlayer, type MyPlayer } from './player';
 import { captureSnapshot, createSnapshot, MatchView } from './view';
 
 const R = CONFIG.render;
@@ -70,17 +73,78 @@ function onEvent(e: MatchEvent): void {
   view.onEvent(e);
   if (e.type === 'kickoff') cam.cut();
   if (e.type === 'whistle') sfx.whistle(); // play stopped for a foul, or the set piece may be taken
+  if (e.type === 'goal') celebrationReady = e.team === 'home';
+  if (e.type === 'kickoff') celebrationReady = false;
 }
 
+// ---------------------------------------------------------------- My Player
+let myPlayer: MyPlayer | null = loadMyPlayer();
+/** The player My Player is in this match (null: none saved). */
+let myPlayerId: number | null = null;
+/** Your team just scored and My Player hasn't celebrated this goal yet. */
+let celebrationReady = false;
+
+/** Formation slot for each position (see CONFIG.formation: keeper, defenders, midfielder, forward). */
+const SLOT = { GK: 0, DEF: 1, MID: 3, FWD: CONFIG.formation.length - 1 } as const;
+
+/**
+ * Put My Player into the home team: the formation slot for their position (the only player in
+ * solo), with their shirt number. A teammate already wearing that number takes the slot's
+ * usual one. Only shirt numbers change in the sim state, which the sim never reads.
+ */
+function applyMyPlayer(s: MatchState): void {
+  const home = s.players.filter((p) => p.team === 'home');
+  home.forEach(
+    (p, i) => (p.number = s.mode === 'solo' ? CONFIG.teams.home.player.number : CONFIG.teams.home.numbers[i]),
+  );
+  myPlayerId = null;
+  if (myPlayer) {
+    const me = s.mode === 'solo' ? home[0] : (home[SLOT[myPlayer.player.pos]] ?? home[home.length - 1]);
+    const clash = home.find((p) => p !== me && p.number === myPlayer!.player.num);
+    if (clash) clash.number = me.number;
+    me.number = myPlayer.player.num;
+    myPlayerId = me.id;
+  }
+  view.setMyPlayer(myPlayer && myPlayerId !== null ? { id: myPlayerId, settings: myPlayer } : null);
+  hud.refreshPlayer();
+}
+
+// My Player's celebration: once per goal by your team, during the goal celebration.
+window.addEventListener('keydown', (e) => {
+  if (
+    !(CONFIG.input.celebrate as readonly string[]).includes(e.code) ||
+    e.repeat ||
+    pause.isOpen ||
+    menu.isOpen
+  )
+    return;
+  if (state.phase !== 'goal' || !celebrationReady || !myPlayer || myPlayerId === null) return;
+  celebrationReady = false;
+  view.celebrate(myPlayerId, myPlayer.style.celebration);
+});
+
+const customize = new CustomizeMenu((mp) => {
+  myPlayer = mp;
+  applyMyPlayer(state);
+});
+
 // ---------------------------------------------------------------- main menu
-const menu = new MainMenu({ play: startMatch });
+const menu = new MainMenu({
+  play: startMatch,
+  customize: () => {
+    menu.hide();
+    customize.show(() => menu.show());
+  },
+});
 const input = new InputManager();
 let state = createMatch(menu.mode);
 const prev = captureSnapshot(state, createSnapshot());
+applyMyPlayer(state);
 
 /** QUICK GAME: a fresh match in the chosen mode ('5v5', or 'solo': one player and a ball). */
 function startMatch(mode: GameMode): void {
   state = createMatch(mode);
+  applyMyPlayer(state);
   captureSnapshot(state, prev);
   cam.cut();
   hud.reset();
@@ -97,11 +161,15 @@ const pause = new PauseMenu({
     for (const e of state.events) onEvent(e);
     resume();
   },
+  customize: () => {
+    pause.hide();
+    customize.show(() => pause.show());
+  },
   quit: () => {
     pause.hide();
     menu.show();
   },
-  canOpen: () => !menu.isOpen,
+  canOpen: () => !menu.isOpen && !customize.isOpen,
 });
 
 function resume(): void {
@@ -126,7 +194,7 @@ function frame(now: number): void {
 
   menu.pollGamepad();
   pause.pollGamepad();
-  if (pause.isOpen || menu.isOpen) {
+  if (pause.isOpen || menu.isOpen || customize.isOpen) {
     // Frozen: show the latest state, no catch-up when play resumes.
     accumulator = 0;
     captureSnapshot(state, prev);
@@ -155,7 +223,7 @@ function frame(now: number): void {
   cam.update(view.ballRenderPos, state.ball.vel, frameDt, humanTakingSetPiece(state) ? state.setPiece : null);
   hud.update(state);
 
-  if (!menu.isOpen) renderer.render(scene, cam.camera); // the menu covers the whole screen
+  if (!menu.isOpen && !customize.isOpen) renderer.render(scene, cam.camera); // these cover the whole screen
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

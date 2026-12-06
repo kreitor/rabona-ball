@@ -27,6 +27,7 @@ npm run build      # production bundle in dist/
 | Q                                          | —                                                         | Change player (to the teammate nearest the ball)                               |
 | X / D with the ball in your keeper's hands | Throw to a teammate / kick long (must release within 6 s) |                                                                                |
 | Esc / P / gamepad Start                    | Pause                                                     | Pause                                                                          |
+| C during your team's goal celebration      | My Player's celebration                                   | —                                                                              |
 
 Gamepad buttons are mapped in `CONFIG.input.gamepad`. The ball is gently "magnetised" to the
 player controlling it: you gain control by picking up a nearby slow ball, intercepting a pass or
@@ -87,8 +88,28 @@ it long. After 6 seconds it is kicked long automatically; the power bar shows th
 The game opens on the main menu (arrows / D-pad, Enter / X / gamepad A; Esc / B goes back).
 **QUICK GAME** starts a match; **SETTINGS** picks the mode: **5v5** (keeper + 4 outfield a side,
 everyone you aren't controlling run by a simple AI; your control follows the ball to the nearest
-home outfielder) or **Solo** (one player and a ball, for practice). ONLINE and CUSTOMIZE are not
-available yet. **QUIT TO MAIN MENU** on the pause screen comes back here.
+home outfielder) or **Solo** (one player and a ball, for practice). ONLINE is not available yet.
+**QUIT TO MAIN MENU** on the pause screen comes back here.
+
+## My Player
+
+**CUSTOMIZE** on the main menu (or **CUSTOMIZATION** on the pause screen) opens My Player: name,
+shirt name (the last name if left empty; printed on the back), number 1–99, nationality, position
+(GK, DEF, MID, FWD), appearance (face presets, head shape, skin, hair and colour, facial hair, eyes
+and colour, brows, nose, mouth) and style (boots, celebration). The preview on the right shows the
+player in the current home kit; drag it to turn them. **Save as My Player** stores it in
+localStorage (`rabona-ball:my-player`, versioned JSON; `face` has the same fields as Kit Room's
+`player.json`).
+
+A saved My Player joins your team in every match: they take the formation slot for their position
+(the only player in Solo), wear their number (a teammate with the same number swaps), and the HUD
+shows their name. They are built at runtime from the settings by `client/player/`, a TypeScript
+port of Kit Room's sculpted body, face options and texture painter (`tools/kit-room.html`), with
+the same joint names, so the usual animation works. Everyone else keeps their Kit Room pack.
+
+When your team scores, press **C** during the goal celebration to play My Player's celebration
+once (arms up, knee slide, airplane or point to the sky). It is animation only; the sim never
+sees it.
 
 ## CI and demo deploys
 
@@ -115,5 +136,8 @@ or use `Math.random` / `Date.now`, so the sim stays deterministic and can later 
   - `camera.ts`: side-on broadcast camera following the ball with exponential smoothing
   - `input.ts`: keyboard + Gamepad API (standard mapping)
   - `hud.ts`: HUD overlay implemented from the Figma "GAME" frame and power bar states
+  - `customize.ts`: the Customization / My Player screen and its 3D preview
+  - `player/`: My Player built at runtime (Kit Room's body, face builder and texture painter, ported)
+- `tools/kit-room.html`: Kit Room, the standalone tool that makes the player packs in `public/assets/players/`
 
 Axes: +X along the pitch, +Z toward the camera, +Y up.

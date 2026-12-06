@@ -128,6 +128,10 @@
           <img src="/client/icons/bar-chart-line.svg" width="24" height="24" alt="" data-tone="white" />
           <span>MATCH STATS</span>
         </button>
+        <button type="button" class="hud-box pause-item" role="menuitem" data-action="customize">
+          <img src="/client/icons/brush-2-fill.svg" width="24" height="24" alt="" data-tone="white" />
+          <span>CUSTOMIZATION</span>
+        </button>
         <div class="pause-divider" role="separator"></div>
         <button type="button" class="hud-box pause-item" role="menuitem" data-action="quit">
           <img src="/client/icons/logout-box-line.svg" width="24" height="24" alt="" data-tone="white" />
@@ -167,6 +171,9 @@
       </div>
     </div>
 
+    <!-- Customization > My Player (plain HTML for now; filled in by client/customize.ts). -->
+    <div id="customize" class="customize" hidden></div>
+
     <script type="module" src="/client/main.ts"></script>
     <!-- Main menu (Figma "MAIN MENU" frame). -->
     <div id="main-menu" class="main-menu">
@@ -197,15 +204,7 @@
             ><span class="main-menu-dim">ONLINE</span><span>(Coming soon)</span></span
           >
         </button>
-        <!-- No design for this screen yet. -->
-        <button
-          type="button"
-          class="hud-box main-menu-item"
-          role="menuitem"
-          data-action="customize"
-          aria-disabled="true"
-          title="Coming soon"
-        >
+        <button type="button" class="hud-box main-menu-item" role="menuitem" data-action="customize">
           <img src="/client/icons/brush-2-fill.svg" width="40" height="40" alt="" />
           <span class="main-menu-title">CUSTOMIZE</span>
         </button>

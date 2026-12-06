@@ -170,27 +170,55 @@ export interface PoseInput {
   holding: boolean;
 }
 
+/** Goal celebrations (My Player): procedural poses on the joints. */
+export type CelebrationPose = 'armsUp' | 'kneeSlide' | 'airplane' | 'pointSky';
+/** Long enough to finish before the kickoff reset that ends the goal celebration. */
+const CELEBRATION_TIME = 1.8;
+
 /**
  * Drives a model's named joints from sim state: run cycle scaled by speed, kick swing,
  * shot wind-up, slide, falling after a foul and the keeper's hands. Rotations are about each joint's local X
  * (the rig is axis-aligned; forward is +Z, so a negative angle swings a limb forward).
  */
 export class PlayerRig {
-  private readonly joints = new Map<Joint, { node: THREE.Object3D; rest: THREE.Quaternion; angle: number }>();
+  private readonly joints = new Map<
+    Joint,
+    { node: THREE.Object3D; rest: THREE.Quaternion; angle: number; side: number; restPos: THREE.Vector3 }
+  >();
   private phase = 0;
   private kickTimer = 0;
+  private celebration: { pose: CelebrationPose; t: number } | null = null;
   private readonly q = new THREE.Quaternion();
+  private readonly qSide = new THREE.Quaternion();
   private static readonly X = new THREE.Vector3(1, 0, 0);
+  private static readonly Z = new THREE.Vector3(0, 0, 1);
 
   constructor(root: THREE.Object3D) {
     for (const name of JOINTS) {
       const node = root.getObjectByName(name);
-      if (node) this.joints.set(name, { node, rest: node.quaternion.clone(), angle: 0 });
+      if (node)
+        this.joints.set(name, {
+          node,
+          rest: node.quaternion.clone(),
+          angle: 0,
+          side: 0,
+          restPos: node.position.clone(),
+        });
     }
   }
 
   kick(): void {
     this.kickTimer = A.kickTime;
+  }
+
+  /** Play a goal celebration once. */
+  celebrate(pose: CelebrationPose): void {
+    this.celebration = { pose, t: 0 };
+  }
+
+  /** Stop a celebration at once (kickoff). */
+  stopCelebration(): void {
+    this.celebration = null;
   }
 
   update(input: PoseInput): void {
@@ -263,12 +291,105 @@ export class PlayerRig {
       target.LeftForeArm = -0.45;
     }
 
+    // Sideways (about local Z, positive = away from the body for arms) and the hips' offset.
+    const side: Partial<Record<Joint, number>> = {};
+    const hips = { y: 0, z: 0 };
+    if (this.celebration) this.poseCelebration(input.dt, target, side, hips);
+
     const k = 1 - Math.exp(-A.blend * input.dt);
     const kickBlend = this.kickTimer > 0 ? 1 : k; // a kick is too fast to smooth
     for (const [name, j] of this.joints) {
       const blend = name === 'RightUpLeg' || name === 'RightLeg' ? kickBlend : k;
       j.angle += (target[name] - j.angle) * blend;
-      j.node.quaternion.copy(j.rest).multiply(this.q.setFromAxisAngle(PlayerRig.X, j.angle));
+      // Mirror sideways angles on the right so positive is always outward.
+      const sideTarget = (side[name] ?? 0) * (name.startsWith('Right') ? -1 : 1);
+      j.side += (sideTarget - j.side) * k;
+      // Swing (X) after the sideways lift (Z), so a lifted arm stays out to the side however far it swings.
+      j.node.quaternion
+        .copy(j.rest)
+        .multiply(this.q.setFromAxisAngle(PlayerRig.X, j.angle))
+        .multiply(this.qSide.setFromAxisAngle(PlayerRig.Z, j.side));
+      if (name === 'Hips') {
+        j.node.position.y += (j.restPos.y + hips.y - j.node.position.y) * k;
+        j.node.position.z += (j.restPos.z + hips.z - j.node.position.z) * k;
+      }
+    }
+  }
+
+  /**
+   * Celebration poses, faded in and out: arms up (jumping with fists high), knee slide (sliding
+   * forward on the knees, leaning back, arms wide), airplane (arms out, banking side to side),
+   * point to the sky (both arms straight up, looking up).
+   */
+  private poseCelebration(
+    dt: number,
+    target: Record<Joint, number>,
+    side: Partial<Record<Joint, number>>,
+    hips: { y: number; z: number },
+  ): void {
+    const c = this.celebration!;
+    c.t += dt;
+    if (c.t >= CELEBRATION_TIME) {
+      this.celebration = null;
+      return;
+    }
+    const t = c.t;
+    // Mix the pose over whatever the player was doing: in over 0.2 s, out over the last 0.3 s.
+    const w = Math.min(1, t / 0.2, (CELEBRATION_TIME - t) / 0.3);
+    const set = (joint: Joint, angle: number, out = 0) => {
+      target[joint] += (angle - target[joint]) * w;
+      if (out) side[joint] = out * w;
+    };
+    switch (c.pose) {
+      case 'armsUp': {
+        const bounce = Math.abs(Math.sin(t * 6));
+        set('RightArm', -2.55, 0.55);
+        set('LeftArm', -2.55, 0.55);
+        set('RightForeArm', -0.6);
+        set('LeftForeArm', -0.6);
+        set('Spine', -0.15);
+        set('Neck', -0.3);
+        set('RightUpLeg', -0.25 * bounce);
+        set('RightLeg', 0.5 * bounce);
+        set('LeftUpLeg', -0.25 * bounce);
+        set('LeftLeg', 0.5 * bounce);
+        hips.y = 0.14 * bounce * w;
+        break;
+      }
+      case 'kneeSlide': {
+        set('RightUpLeg', 0.05);
+        set('LeftUpLeg', 0.05);
+        set('RightLeg', 1.75);
+        set('LeftLeg', 1.75);
+        set('Spine', -0.45);
+        set('Neck', -0.35);
+        set('RightArm', -1.6, 0.9);
+        set('LeftArm', -1.6, 0.9);
+        set('RightForeArm', -0.5);
+        set('LeftForeArm', -0.5);
+        hips.y = -0.46 * w;
+        // Slide forward on the knees, slowing down.
+        hips.z = 1.0 * (1 - Math.exp(-3 * t)) * w;
+        break;
+      }
+      case 'airplane': {
+        const bank = Math.sin(t * 3.2) * 0.35;
+        set('RightArm', -0.15, 1.45 + bank);
+        set('LeftArm', -0.15, 1.45 - bank);
+        set('RightForeArm', -0.05);
+        set('LeftForeArm', -0.05);
+        set('Spine', 0.2);
+        side.Spine = -bank * 0.6 * w;
+        break;
+      }
+      case 'pointSky':
+        set('RightArm', -3.0, 0.15);
+        set('LeftArm', -3.0, 0.15);
+        set('RightForeArm', -0.05);
+        set('LeftForeArm', -0.05);
+        set('Spine', -0.2);
+        set('Neck', -0.55);
+        break;
     }
   }
 }

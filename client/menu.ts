@@ -3,6 +3,8 @@ import { CONFIG, type GameMode } from '../shared';
 export interface MainMenuActions {
   /** QUICK GAME: start a match in the chosen mode. */
   play(mode: GameMode): void;
+  /** CUSTOMIZE: the My Player screen. */
+  customize(): void;
 }
 
 type View = 'home' | 'settings';
@@ -18,8 +20,8 @@ const MODE_KEY = 'rabona-ball:mode';
 
 /**
  * The main menu (Figma "MAIN MENU"): a 2x2 grid of items. Arrow keys / D-pad / stick move the
- * selection, Enter / Space / X / gamepad A choose, Esc / B go back. ONLINE and CUSTOMIZE are not
- * available yet. SETTINGS holds the game mode (5v5 match or solo practice).
+ * selection, Enter / Space / X / gamepad A choose, Esc / B go back. ONLINE is not available yet;
+ * CUSTOMIZE opens My Player. SETTINGS holds the game mode (5v5 match or solo practice).
  */
 export class MainMenu {
   private readonly root = document.getElementById('main-menu') as HTMLElement;
@@ -98,6 +100,9 @@ export class MainMenu {
     switch (item.dataset.action) {
       case 'play':
         this.actions.play(this.mode);
+        break;
+      case 'customize':
+        this.actions.customize();
         break;
       case 'settings':
         this.setView('settings');

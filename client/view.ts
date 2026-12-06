@@ -16,7 +16,8 @@ import {
   type PlayerState,
   type Vec3,
 } from '../shared';
-import { displayName, modelFor, PlayerModelLibrary, PlayerRig } from './players';
+import { backPrintFont, BuiltPlayer, hudName, loadHomeKit, lookFor, type MyPlayer } from './player';
+import { displayName, modelFor, PlayerModelLibrary, PlayerRig, type CelebrationPose } from './players';
 
 const B = CONFIG.ball;
 const P = CONFIG.player;
@@ -43,6 +44,15 @@ export function captureSnapshot(state: MatchState, out: RenderSnapshot): RenderS
   return out;
 }
 
+/** Loads a player's model: a Kit Room pack, or My Player built from settings. */
+type ModelSource = () => Promise<{ object: THREE.Object3D; dispose?: () => void }>;
+
+/** My Player in the current match: which player it is, and their settings. */
+export interface MyPlayerSlot {
+  id: number;
+  settings: MyPlayer;
+}
+
 /**
  * One player. Shows a capsule until the player's model (if any) has loaded, then the animated
  * model. The body pivots at the feet so a sliding tackle can tip it onto the ground.
@@ -54,6 +64,7 @@ class PlayerView {
   private readonly placeholder = new THREE.Group();
   private readonly ownMaterials: THREE.Material[] = [];
   private disposed = false;
+  private disposeModel: (() => void) | undefined;
   private readonly lastPos = new THREE.Vector3();
   private hasLastPos = false;
   /** Smoothed body tip (local XZ, length = angle): back for a slide, toward the hit for a fall. */
@@ -63,8 +74,7 @@ class PlayerView {
 
   constructor(
     p: PlayerState,
-    modelId: string | null,
-    library: PlayerModelLibrary,
+    source: ModelSource | null,
     geometry: THREE.CapsuleGeometry,
     noseGeometry: THREE.BoxGeometry,
   ) {
@@ -84,19 +94,16 @@ class PlayerView {
     this.body.add(this.placeholder);
     this.root.add(this.body);
 
-    if (modelId) {
-      library
-        .load(modelId)
-        .then((model) => {
-          if (this.disposed) return;
-          const instance = library.instance(model, p.role === 'keeper');
-          instance.rotation.y = Math.PI / 2; // model faces +Z; the sim's forward is local +X
-          this.body.add(instance);
-          this.placeholder.visible = false;
-          this.rig = new PlayerRig(instance);
-        })
-        .catch((err) => console.warn(`Player model ${modelId} failed to load; keeping the capsule.`, err));
-    }
+    source?.()
+      .then(({ object, dispose }) => {
+        if (this.disposed) return dispose?.();
+        this.disposeModel = dispose;
+        object.rotation.y = Math.PI / 2; // model faces +Z; the sim's forward is local +X
+        this.body.add(object);
+        this.placeholder.visible = false;
+        this.rig = new PlayerRig(object);
+      })
+      .catch((err) => console.warn(`Player ${p.id}'s model failed to load; keeping the capsule.`, err));
   }
 
   /**
@@ -146,7 +153,8 @@ class PlayerView {
 
   dispose(): void {
     this.disposed = true;
-    for (const m of this.ownMaterials) m.dispose(); // model materials are shared between players
+    for (const m of this.ownMaterials) m.dispose(); // pack materials are shared between players
+    this.disposeModel?.();
     this.root.removeFromParent();
   }
 }
@@ -159,6 +167,7 @@ export class MatchView {
 
   private players: PlayerView[] = [];
   private playersFor: MatchState | null = null;
+  private myPlayer: MyPlayerSlot | null = null;
   private readonly library = new PlayerModelLibrary();
   private readonly capsule = new THREE.CapsuleGeometry(P.radius, P.height - 2 * P.radius, 6, 16);
   private readonly noseGeometry = new THREE.BoxGeometry(0.18, 0.12, 0.3);
@@ -235,12 +244,40 @@ export class MatchView {
   /** Animation cues from sim events (kicks). */
   onEvent(e: MatchEvent): void {
     if (e.type === 'kick' || e.type === 'keeperRelease') this.players[e.player]?.rig?.kick();
+    if (e.type === 'kickoff') for (const v of this.players) v.rig?.stopCelebration();
   }
 
   /** Display name of a player's model (for the HUD), once loaded. */
   playerName(state: MatchState, p: PlayerState): Promise<string> | null {
+    if (this.myPlayer?.id === p.id) return Promise.resolve(hudName(this.myPlayer.settings));
     const id = modelFor(state.mode, p);
     return id ? this.library.load(id).then((m) => displayName(m.info)) : null;
+  }
+
+  /** Put My Player in this player's place (null: nobody). Rebuilds the squad's meshes. */
+  setMyPlayer(slot: MyPlayerSlot | null): void {
+    this.myPlayer = slot;
+    this.playersFor = null;
+  }
+
+  /** Play a celebration on one player (client-side only; the sim never knows). */
+  celebrate(id: number, pose: CelebrationPose): void {
+    this.players[id]?.rig?.celebrate(pose);
+  }
+
+  private sourceFor(state: MatchState, p: PlayerState): ModelSource | null {
+    const mine = this.myPlayer?.id === p.id ? this.myPlayer.settings : null;
+    if (mine) {
+      return () =>
+        Promise.all([loadHomeKit(CONFIG.teams.home.models[0]), backPrintFont()]).then(([kit]) => {
+          const built = new BuiltPlayer(lookFor(mine, kit, p.role === 'keeper', p.number));
+          return { object: built.root, dispose: () => built.dispose() };
+        });
+    }
+    const id = modelFor(state.mode, p);
+    if (!id) return null;
+    return () =>
+      this.library.load(id).then((model) => ({ object: this.library.instance(model, p.role === 'keeper') }));
   }
 
   /** (Re)build player meshes when the match (and so the squad) changes. */
@@ -248,7 +285,7 @@ export class MatchView {
     if (this.playersFor === state) return;
     for (const v of this.players) v.dispose();
     this.players = state.players.map((p) => {
-      const view = new PlayerView(p, modelFor(state.mode, p), this.library, this.capsule, this.noseGeometry);
+      const view = new PlayerView(p, this.sourceFor(state, p), this.capsule, this.noseGeometry);
       this.scene.add(view.root);
       return view;
     });
