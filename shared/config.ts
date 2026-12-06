@@ -243,19 +243,28 @@ export const CONFIG = {
   /** Team identity shown in the HUD. `home` attacks +X and is the local player's team. */
   teams: {
     home: {
-      abbr: 'TMA',
-      color: '#751a1a',
-      keeperColor: '#2b2f3a',
+      /** CD Arenal (see kit.json in each public/assets/players folder). */
+      abbr: 'ARE',
+      color: '#d62e88',
+      keeperColor: '#f4c430',
       /** Shirt numbers by formation slot; slot 0 is the keeper. */
-      numbers: [1, 4, 5, 8, 9],
-      player: { number: 9, name: 'Player A' },
+      numbers: [19, 19, 11, 11, 9],
+      /**
+       * Player model folder in public/assets/players for each formation slot. Only three players
+       * exist so far, so two slots reuse a model (and its number). The keeper's kit is recoloured.
+       */
+      models: ['19-luis-blanco', '19-luis-blanco', '11-ramon-ramirez', '11-ramon-ramirez', '9-diego-navarro'],
+      /** Solo mode. */
+      player: { number: 9, name: 'Diego Navarro', model: '9-diego-navarro' },
     },
     away: {
       abbr: 'TMB',
       color: '#b7cc6b',
       keeperColor: '#d98e2b',
       numbers: [1, 2, 3, 6, 7],
-      player: { number: 7, name: 'Player B' },
+      /** No models yet: the away team renders as capsules. */
+      models: [] as string[],
+      player: { number: 7, name: 'Player B', model: null as string | null },
     },
   },
 
@@ -306,6 +315,22 @@ export const CONFIG = {
     ballColorB: '#1a1a1a',
     /** How far the player model tips back during a sliding tackle (radians). */
     slideLean: 1.25,
+    /** Procedural animation of the player models. */
+    anim: {
+      /** Running strides per metre travelled. */
+      stridesPerMetre: 0.62,
+      /** Leg swing at full speed (radians). */
+      legSwing: 0.75,
+      armSwing: 0.6,
+      /** Forward lean of the spine at full speed (radians). */
+      runLean: 0.18,
+      /** Kick: total time and back-swing / follow-through angles of the kicking leg. */
+      kickTime: 0.32,
+      kickBack: 0.7,
+      kickThrough: 1.3,
+      /** How quickly poses blend (1/s). */
+      blend: 14,
+    },
     controlMarkerColor: '#ffffff',
     chargeColorLow: '#ffd23f',
     chargeColorHigh: '#ff4d2e',

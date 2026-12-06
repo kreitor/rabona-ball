@@ -1,0 +1,53 @@
+{
+  "format": "kit-room-player",
+  "version": 1,
+  "name": "11-ramon-ramirez",
+  "body": "sculpted",
+  "units": "meters",
+  "height": 1.8,
+  "forward": "+Z",
+  "up": "+Y",
+  "texture": {
+    "file": "texture.png",
+    "width": 512,
+    "height": 512,
+    "source": "generated"
+  },
+  "player": {
+    "first": "Ramón",
+    "last": "Ramírez",
+    "num": 11,
+    "pos": "FWD"
+  },
+  "face": {
+    "skin": 5,
+    "hair": 3,
+    "hc": 4,
+    "eyes": 2,
+    "ec": 1,
+    "brows": 0,
+    "nose": 0,
+    "mouth": 1,
+    "beard": 4,
+    "head": 3
+  },
+  "joints": [
+    "Hips",
+    "Spine",
+    "Neck",
+    "Head",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot"
+  ],
+  "triangles": 9028
+}

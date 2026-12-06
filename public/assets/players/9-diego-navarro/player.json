@@ -1,0 +1,53 @@
+{
+  "format": "kit-room-player",
+  "version": 1,
+  "name": "9-diego-navarro",
+  "body": "sculpted",
+  "units": "meters",
+  "height": 1.8,
+  "forward": "+Z",
+  "up": "+Y",
+  "texture": {
+    "file": "texture.png",
+    "width": 512,
+    "height": 512,
+    "source": "generated"
+  },
+  "player": {
+    "first": "Diego",
+    "last": "Navarro",
+    "num": 9,
+    "pos": "FWD"
+  },
+  "face": {
+    "skin": 2,
+    "hair": 2,
+    "hc": 0,
+    "eyes": 1,
+    "ec": 1,
+    "brows": 1,
+    "nose": 0,
+    "mouth": 0,
+    "beard": 1,
+    "head": 0
+  },
+  "joints": [
+    "Hips",
+    "Spine",
+    "Neck",
+    "Head",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot"
+  ],
+  "triangles": 9028
+}

@@ -22,7 +22,7 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, R.maxPixelRatio));
 renderer.shadowMap.enabled = R.shadows;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
@@ -57,9 +57,11 @@ resize();
 
 // ---------------------------------------------------------------- HUD
 const hud = new Hud(setMode);
+hud.nameOf = (s, p) => view.playerName(s, p);
 
 function onEvent(e: MatchEvent): void {
   hud.onEvent(e);
+  view.onEvent(e);
   if (e.type === 'kickoff') cam.cut();
 }
 
@@ -147,7 +149,7 @@ function frame(now: number): void {
   if (steps === CONFIG.sim.maxStepsPerFrame) accumulator %= SIM_DT; // drop backlog after a stall
 
   const alpha = accumulator / SIM_DT;
-  view.update(prev, state, alpha);
+  view.update(prev, state, alpha, frameDt);
   cam.update(view.ballRenderPos, state.ball.vel, frameDt);
   hud.update(state);
 

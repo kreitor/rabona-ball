@@ -4,14 +4,17 @@ import {
   CONFIG,
   copyVec3,
   humanPlayer,
+  isHolding,
   isSliding,
   lerp,
   lerpAngle,
   vec3,
+  type MatchEvent,
   type MatchState,
   type PlayerState,
   type Vec3,
 } from '../shared';
+import { displayName, modelFor, PlayerModelLibrary, PlayerRig } from './players';
 
 const B = CONFIG.ball;
 const P = CONFIG.player;
@@ -38,30 +41,77 @@ export function captureSnapshot(state: MatchState, out: RenderSnapshot): RenderS
   return out;
 }
 
-/** One player's meshes. The body pivots at the feet so a sliding tackle can tip it onto the ground. */
+/**
+ * One player. Shows a capsule until the player's model (if any) has loaded, then the animated
+ * model. The body pivots at the feet so a sliding tackle can tip it onto the ground.
+ */
 class PlayerView {
   readonly root = new THREE.Group();
   readonly body = new THREE.Group();
+  rig: PlayerRig | null = null;
+  private readonly placeholder = new THREE.Group();
+  private readonly ownMaterials: THREE.Material[] = [];
+  private disposed = false;
+  private readonly lastPos = new THREE.Vector3();
+  private hasLastPos = false;
 
-  constructor(p: PlayerState, geometry: THREE.CapsuleGeometry, noseGeometry: THREE.BoxGeometry) {
+  constructor(
+    p: PlayerState,
+    modelId: string | null,
+    library: PlayerModelLibrary,
+    geometry: THREE.CapsuleGeometry,
+    noseGeometry: THREE.BoxGeometry,
+  ) {
     const team = CONFIG.teams[p.team];
     const color = p.role === 'keeper' ? team.keeperColor : team.color;
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+    const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+    const noseMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    this.ownMaterials.push(bodyMat, noseMat);
+    const mesh = new THREE.Mesh(geometry, bodyMat);
     mesh.position.y = P.height / 2;
     mesh.castShadow = true;
-    this.body.add(mesh);
-
+    this.placeholder.add(mesh);
     // Facing marker on the chest (local +X is forward).
-    const nose = new THREE.Mesh(noseGeometry, new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    const nose = new THREE.Mesh(noseGeometry, noseMat);
     nose.position.set(P.radius * 0.9, P.height * 0.72, 0);
-    this.body.add(nose);
+    this.placeholder.add(nose);
+    this.body.add(this.placeholder);
     this.root.add(this.body);
+
+    if (modelId) {
+      library
+        .load(modelId)
+        .then((model) => {
+          if (this.disposed) return;
+          const instance = library.instance(model, p.role === 'keeper');
+          instance.rotation.y = Math.PI / 2; // model faces +Z; the sim's forward is local +X
+          this.body.add(instance);
+          this.placeholder.visible = false;
+          this.rig = new PlayerRig(instance);
+        })
+        .catch((err) => console.warn(`Player model ${modelId} failed to load; keeping the capsule.`, err));
+    }
+  }
+
+  /** Pose the player for this frame (rig only; placement is done by MatchView). */
+  animate(p: PlayerState, holding: boolean, dt: number): void {
+    const pos = this.root.position;
+    const travelled = this.hasLastPos ? Math.hypot(pos.x - this.lastPos.x, pos.z - this.lastPos.z) : 0;
+    this.lastPos.copy(pos);
+    this.hasLastPos = true;
+    this.rig?.update({
+      speed: dt > 0 ? travelled / dt : 0,
+      travelled: travelled < 2 ? travelled : 0, // ignore teleports (kickoff resets)
+      dt,
+      sliding: isSliding(p),
+      charging: p.shootHeld,
+      holding,
+    });
   }
 
   dispose(): void {
-    this.root.traverse((o) => {
-      if (o instanceof THREE.Mesh) (o.material as THREE.Material).dispose();
-    });
+    this.disposed = true;
+    for (const m of this.ownMaterials) m.dispose(); // model materials are shared between players
     this.root.removeFromParent();
   }
 }
@@ -74,6 +124,7 @@ export class MatchView {
 
   private players: PlayerView[] = [];
   private playersFor: MatchState | null = null;
+  private readonly library = new PlayerModelLibrary();
   private readonly capsule = new THREE.CapsuleGeometry(P.radius, P.height - 2 * P.radius, 6, 16);
   private readonly noseGeometry = new THREE.BoxGeometry(0.18, 0.12, 0.3);
   /** Marker over the human-controlled player, and their shot-charge ring. */
@@ -115,7 +166,7 @@ export class MatchView {
   }
 
   /** Place meshes between the previous and current sim states. */
-  update(prev: RenderSnapshot, curr: MatchState, alpha: number): void {
+  update(prev: RenderSnapshot, curr: MatchState, alpha: number, dt: number): void {
     this.syncPlayers(curr);
 
     const b = this.ballRenderPos;
@@ -133,7 +184,8 @@ export class MatchView {
       view.root.rotation.y = -lerpAngle(from.facing, p.facing, alpha);
       // Sliding: lie back feet-first (local +X is forward, so tip about +Z).
       const lean = isSliding(p) ? R.slideLean : 0;
-      view.body.rotation.z += (lean - view.body.rotation.z) * 0.35;
+      view.body.rotation.z += (lean - view.body.rotation.z) * (1 - Math.exp(-R.anim.blend * dt));
+      view.animate(p, isHolding(curr, p), dt);
     });
 
     const human = humanPlayer(curr);
@@ -144,12 +196,23 @@ export class MatchView {
     this.chargeMat.color.copy(this.chargeLow).lerp(this.chargeHigh, charge);
   }
 
+  /** Animation cues from sim events (kicks). */
+  onEvent(e: MatchEvent): void {
+    if (e.type === 'kick' || e.type === 'keeperRelease') this.players[e.player]?.rig?.kick();
+  }
+
+  /** Display name of a player's model (for the HUD), once loaded. */
+  playerName(state: MatchState, p: PlayerState): Promise<string> | null {
+    const id = modelFor(state.mode, p);
+    return id ? this.library.load(id).then((m) => displayName(m.info)) : null;
+  }
+
   /** (Re)build player meshes when the match (and so the squad) changes. */
   private syncPlayers(state: MatchState): void {
     if (this.playersFor === state) return;
     for (const v of this.players) v.dispose();
     this.players = state.players.map((p) => {
-      const view = new PlayerView(p, this.capsule, this.noseGeometry);
+      const view = new PlayerView(p, modelFor(state.mode, p), this.library, this.capsule, this.noseGeometry);
       this.scene.add(view.root);
       return view;
     });

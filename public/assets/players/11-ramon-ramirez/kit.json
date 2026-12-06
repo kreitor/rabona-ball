@@ -1,0 +1,18 @@
+{
+  "format": "kit-room-team",
+  "version": 1,
+  "team": "CD Arenal",
+  "short": "ARE",
+  "kit": {
+    "pattern": "stripes",
+    "main": "#d62e88",
+    "second": "#004280",
+    "sleeves": "second",
+    "shorts": "#001b46",
+    "socks": "#060e26",
+    "boots": "#efa525",
+    "number": "#ffffff",
+    "keeper": "#f4c430",
+    "nameOnBack": false
+  }
+}

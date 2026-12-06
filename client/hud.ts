@@ -7,6 +7,7 @@ import {
   type GameMode,
   type MatchEvent,
   type MatchState,
+  type PlayerState,
   type Team,
 } from '../shared';
 
@@ -42,8 +43,11 @@ export class Hud {
     el('#power-home').querySelectorAll<HTMLElement>('.hud-power-fill'),
   );
   private readonly banner = el('#banner');
-  private readonly last = { clock: '', home: -1, away: -1, charge: -1, number: -1, stoppage: false };
+  private readonly last = { clock: '', home: -1, away: -1, charge: -1, who: '', stoppage: false };
   private readonly homeNumber = el('.hud-player[data-team="home"] .hud-player-number');
+  private readonly homeName = el('.hud-player[data-team="home"] .hud-player-name');
+  /** Resolves the display name of a player (from their model's player.json). */
+  nameOf: ((state: MatchState, p: PlayerState) => Promise<string> | null) | null = null;
   private readonly modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.hud-mode-option'));
 
   constructor(onModeChange: (mode: GameMode) => void) {
@@ -103,9 +107,15 @@ export class Hud {
 
     // Charge fills the four segments one after another.
     const human = humanPlayer(state);
-    if (human.number !== this.last.number) {
-      this.last.number = human.number;
+    const who = `${state.mode}:${human.id}`;
+    if (who !== this.last.who) {
+      this.last.who = who;
       this.homeNumber.textContent = String(human.number);
+      this.homeName.textContent = state.mode === 'solo' ? CONFIG.teams.home.player.name.toUpperCase() : '';
+      // The model's player.json has the real name; show it once loaded (if still the same player).
+      this.nameOf?.(state, human)?.then((name) => {
+        if (this.last.who === who) this.homeName.textContent = name;
+      });
     }
 
     // While your keeper holds the ball, the bar shows the time left to release it.
@@ -127,7 +137,7 @@ export class Hud {
       button.setAttribute('aria-checked', String(button.dataset.mode === mode));
     }
     this.banner.classList.remove('show');
-    this.last.number = -1;
+    this.last.who = '';
   }
 
   private showBanner(text: string): void {
