@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import {
   CONFIG,
   createMatch,
+  humanTakingSetPiece,
   restartMatch,
   SIM_DT,
   stepMatch,
   type GameMode,
   type MatchEvent,
+  type PlayerInput,
+  type SetPiece,
 } from '../shared';
 import { buildArena } from './arena';
 import { Sfx } from './audio';
@@ -66,7 +69,7 @@ function onEvent(e: MatchEvent): void {
   hud.onEvent(e, state);
   view.onEvent(e);
   if (e.type === 'kickoff') cam.cut();
-  if (e.type === 'foul' && e.stopped) sfx.whistle(); // the referee stops play
+  if (e.type === 'whistle') sfx.whistle(); // play stopped for a foul, or the set piece may be taken
 }
 
 // ---------------------------------------------------------------- main menu
@@ -133,7 +136,9 @@ function frame(now: number): void {
   let steps = 0;
   while (accumulator >= SIM_DT && steps < CONFIG.sim.maxStepsPerFrame) {
     captureSnapshot(state, prev);
-    const cmd = input.sample();
+    const raw = input.sample();
+    // Taking a free kick or penalty: the view is the shooter's, so the arrows are relative to it.
+    const cmd = humanTakingSetPiece(state) ? relativeToShooter(raw, state.setPiece!) : raw;
     // At full time, pressing pass, high pass or shoot starts a new match.
     const actionDown = cmd.primary || cmd.secondary || cmd.shoot;
     if (state.phase === 'fulltime' && actionDown && !actionWasDown) restartMatch(state);
@@ -147,13 +152,27 @@ function frame(now: number): void {
 
   const alpha = accumulator / SIM_DT;
   view.update(prev, state, alpha, frameDt);
-  cam.update(view.ballRenderPos, state.ball.vel, frameDt);
+  cam.update(view.ballRenderPos, state.ball.vel, frameDt, humanTakingSetPiece(state) ? state.setPiece : null);
   hud.update(state);
 
   if (!menu.isOpen) renderer.render(scene, cam.camera); // the menu covers the whole screen
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+/**
+ * Arrows in the shooter's view: up is toward the goal (the aim), right is to its right.
+ * Converted to the world directions the sim uses (screen-relative to the broadcast view).
+ */
+function relativeToShooter(cmd: PlayerInput, sp: SetPiece): PlayerInput {
+  const right = cmd.moveX;
+  const forward = -cmd.moveZ; // up arrow is -moveZ
+  return {
+    ...cmd,
+    moveX: sp.aimX * forward - sp.aimZ * right,
+    moveZ: sp.aimZ * forward + sp.aimX * right,
+  };
+}
 
 // Handy for poking at the sim from devtools.
 Object.assign(window, { __match: state });

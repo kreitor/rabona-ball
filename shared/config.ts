@@ -32,6 +32,8 @@ export const CONFIG = {
       depth: 4,
       width: 10,
     },
+    /** Penalty spot: this far out from the goal line, on the centre line of the pitch. */
+    penaltySpot: 3,
     goal: {
       width: 5,
       height: 2,
@@ -174,13 +176,31 @@ export const CONFIG = {
     intentAngleDeg: 40,
     /** A victim further than this from the ball and not on it is "off the ball": any foul on them is a red. */
     offBallDistance: 2,
-    /**
-     * A foul that knocks the player down or earns a card stops play (whistle) for this long, then the
-     * fouled team restarts with a free kick from the spot. Light contact (a stumble) plays on.
-     */
-    stopTime: 2.5,
-    /** Opponents are moved at least this far from the ball for the free kick. */
-    freeKickDistance: 3,
+  },
+
+  /**
+   * Restarts after a foul that knocks a player down or earns a card (light contact plays on).
+   * Sequence: foul → whistleDelay → whistle (ball on the spot, teams take up positions) →
+   * at least setupTime → restart whistle → the taker has takeTime to pass or shoot.
+   * A foul inside the defending team's penalty area is a penalty; anywhere else a free kick.
+   */
+  setPiece: {
+    whistleDelay: 1,
+    setupTime: 5,
+    takeTime: 12,
+    /** Opponents stand at least this far from the ball at a free kick. */
+    freeKickDistance: 4,
+    /** At a penalty everyone but the taker and the keeper is outside the area and this far from the spot. */
+    penaltyClearance: 4,
+    /** At a free kick, the fouled team's outfielders set up this much further upfield than their shifted slot. */
+    attackPush: 1.5,
+    /** AI takers look up for this long, then shoot (charging this long) or pass. */
+    aiTakeDelay: 1.5,
+    aiShotCharge: 0.55,
+    /** An AI free kick this close to the goal is a shot; further out it is a pass. */
+    aiShootRange: 11,
+    /** A taker who runs out of time kicks automatically: a pass (or shot) at this power. */
+    forcedShotPower: 0.5,
   },
 
   /** Ball control ("magnet"): the player in control keeps the ball just in front of their feet. */
@@ -343,6 +363,20 @@ export const CONFIG = {
     truckFactor: 0.65,
     /** Exponential smoothing rate (1/s). Higher = snappier. */
     followSharpness: 3.2,
+    /**
+     * Shooter's point of view for a free kick or penalty you take: behind and a little to the
+     * right of the ball, looking at the goal you attack.
+     */
+    pov: {
+      back: 3.4,
+      side: 1.1,
+      height: 2.2,
+      /** Look-at height on the goal line. */
+      lookHeight: 0.9,
+      fov: 55,
+      /** How quickly the view swings between the broadcast camera and the POV (1/s). */
+      blendRate: 3.5,
+    },
   },
 
   render: {

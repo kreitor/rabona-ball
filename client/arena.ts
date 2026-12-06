@@ -230,6 +230,13 @@ function makePitchTexture(): THREE.CanvasTexture {
   g.strokeRect(X(-HALF_L), Z(-pw / 2), pd * ppm, pw * ppm);
   g.strokeRect(X(HALF_L - pd), Z(-pw / 2), pd * ppm, pw * ppm);
 
+  // Penalty spots.
+  for (const x of [-HALF_L + F.penaltySpot, HALF_L - F.penaltySpot]) {
+    g.beginPath();
+    g.arc(X(x), Z(0), 0.12 * ppm, 0, Math.PI * 2);
+    g.fill();
+  }
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;

@@ -4,6 +4,7 @@ import {
   CONFIG,
   copyVec3,
   humanPlayer,
+  humanTakingSetPiece,
   isDown,
   isHolding,
   isSliding,
@@ -223,6 +224,7 @@ export class MatchView {
     });
 
     const human = humanPlayer(curr);
+    this.marker.visible = !humanTakingSetPiece(curr); // in the shooter's view it would block the goal
     this.marker.position.copy(this.players[human.id].root.position);
     const charge = chargeRatio(human);
     this.chargeRing.visible = human.shootHeld;

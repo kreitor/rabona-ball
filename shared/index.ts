@@ -12,3 +12,4 @@ export {
 export { chargeRatio, isDown, isSliding, playContext } from './player';
 export { isGrounded } from './ball';
 export { holdRemaining, inOwnPenaltyArea, isHolding } from './keeper';
+export { humanTakingSetPiece, setPieceTimeLeft } from './setpiece';

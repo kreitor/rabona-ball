@@ -88,14 +88,38 @@ export interface PlayerState {
   controlLockout: number;
 }
 
-/** 'foul': play stopped for a foul, then a free kick (see CONFIG.foul.stopTime). */
-export type MatchPhase = 'play' | 'goal' | 'foul' | 'fulltime';
+/** 'setPiece': play stopped for a foul, then a free kick or penalty (see CONFIG.setPiece). */
+export type MatchPhase = 'play' | 'goal' | 'setPiece' | 'fulltime';
+
+export type SetPieceKind = 'freeKick' | 'penalty';
+
+/**
+ * A free kick or penalty in progress. Stages: 'delay' (just after the foul, before the whistle),
+ * 'setup' (ball on the spot, teams taking up positions), 'ready' (restart whistle blown: the taker
+ * may kick).
+ */
+export interface SetPiece {
+  kind: SetPieceKind;
+  /** The fouled team, who take it. */
+  team: Team;
+  /** Ball spot. */
+  x: number;
+  z: number;
+  /** Unit direction from the spot toward the goal being attacked (the taker's view). */
+  aimX: number;
+  aimZ: number;
+  /** Index of the taker, or -1 before the whistle. */
+  taker: number;
+  stage: 'delay' | 'setup' | 'ready';
+  /** Seconds left in this stage. */
+  timer: number;
+}
 
 export type Card = 'yellow' | 'red';
 /** Where the tackle came from, relative to the way the fouled player was facing. */
 export type FoulDirection = 'front' | 'side' | 'behind';
 
-export type ControlHow = 'pickup' | 'intercept' | 'tackle' | 'catch' | 'freeKick';
+export type ControlHow = 'pickup' | 'intercept' | 'tackle' | 'catch' | 'setPiece';
 
 export type MatchEvent =
   | { type: 'kick'; player: number; kind: KickKind; power: number }
@@ -114,7 +138,10 @@ export type MatchEvent =
       /** Play was stopped for it (whistle); a stumble plays on. */
       stopped: boolean;
     }
-  | { type: 'freeKick'; team: Team; player: number }
+  /** 'stop': play stopped (a moment after the foul); 'restart': the set piece may be taken. */
+  | { type: 'whistle'; kind: 'stop' | 'restart' }
+  /** The restart whistle: who takes what. */
+  | { type: 'setPiece'; kind: SetPieceKind; team: Team; player: number }
   | { type: 'control'; player: number; how: ControlHow }
   | { type: 'keeperRelease'; player: number; kind: 'throw' | 'punt'; auto: boolean }
   | { type: 'keeperRush'; team: Team }
@@ -166,8 +193,8 @@ export interface MatchState {
   finalAttack: FinalAttack | null;
   /** A keeper holding the ball in their hands, and for how long. */
   keeperHold: { player: number; time: number } | null;
-  /** During a foul stoppage: who restarts, and from where. */
-  freeKick: { team: Team; x: number; z: number } | null;
+  /** Free kick or penalty in progress (phase 'setPiece'). */
+  setPiece: SetPiece | null;
   ball: BallState;
   players: PlayerState[];
   /** Index of the human-controlled player (always on the home team). */

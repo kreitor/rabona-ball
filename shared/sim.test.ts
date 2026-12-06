@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { stepBall } from './ball';
 import { CONFIG, SIM_DT } from './config';
 import { detectFouls } from './foul';
+import { inOwnPenaltyArea } from './keeper';
+import { humanTakingSetPiece } from './setpiece';
 import {
   createMatch,
   humanPlayer,
@@ -771,57 +773,131 @@ describe('fouls', () => {
   });
 });
 
-describe('foul stoppage and free kick', () => {
+describe('set pieces after a foul', () => {
+  const SP = CONFIG.setPiece;
   const touch = 2 * CONFIG.player.radius + 0.1;
-  function knockdown() {
+  /** A slide by `sliderId` that knocks `victimId` (standing at x, z, facing the slider) down. */
+  function knockdown(sliderId: number, victimId: number, x: number, z: number) {
     const s = createMatch('5v5');
-    s.possession = 'away';
-    const slider = s.players[4];
-    const victim = s.players[8];
-    victim.pos.x = 2;
-    victim.pos.z = 6;
-    victim.facing = Math.PI;
-    slider.pos.x = victim.pos.x - touch;
-    slider.pos.z = 6;
+    const slider = s.players[sliderId];
+    const victim = s.players[victimId];
+    const dir = slider.team === 'home' ? 1 : -1;
+    s.possession = victim.team;
+    victim.pos.x = x;
+    victim.pos.z = z;
+    victim.facing = dir > 0 ? Math.PI : 0;
+    slider.pos.x = x - dir * touch;
+    slider.pos.z = z;
+    slider.facing = dir > 0 ? 0 : Math.PI;
     slider.slideTimer = 0.2;
-    slider.slideDirX = 1;
+    slider.slideDirX = dir;
     slider.slideDirZ = 0;
-    slider.vel.x = 9;
+    slider.vel.x = 9 * dir;
     slider.slideIntent = true;
-    s.ball.pos.x = 2;
-    s.ball.pos.z = 7;
+    s.ball.pos.x = x;
+    s.ball.pos.z = z + 1;
     s.ballOwner = victim.id;
     return { s, slider, victim };
   }
+  const whistleAt = (events: { e: MatchEvent; t: number }[], kind: 'stop' | 'restart') =>
+    events.find(({ e }) => e.type === 'whistle' && e.kind === kind)?.t;
+  /** Run while recording when each event happened. */
+  function timeline(s: MatchState, input: PlayerInput, seconds: number) {
+    const out: { e: MatchEvent; t: number }[] = [];
+    for (let i = 0; i < Math.round(seconds / SIM_DT); i++) {
+      stepMatch(s, input, SIM_DT);
+      for (const e of s.events) out.push({ e, t: s.time });
+    }
+    return out;
+  }
 
-  it('a foul that knocks a player down stops play, then the fouled team takes a free kick', () => {
-    const { s, victim } = knockdown();
+  it('foul, 1 s, whistle; at least 5 s to set up; restart whistle; the fouled team plays it', () => {
+    const { s } = knockdown(4, 8, 2, 6); // home #4 fouls away #8 at midfield
     const clock = s.clock;
-    const events = run(s, NO_INPUT, SIM_DT);
-    expect(events).toContainEqual(expect.objectContaining({ type: 'foul', stopped: true, card: 'yellow' }));
-    expect(s.phase).toBe('foul');
-    const spot = { ...s.freeKick! };
-    expect(spot.team).toBe('away');
-    const ballAt = { ...s.ball.pos };
-    run(s, NO_INPUT, CONFIG.foul.stopTime - 0.1);
-    expect(s.phase).toBe('foul');
-    expect(s.ball.pos).toEqual(ballAt); // dead ball
-    expect(s.clock).toBe(clock); // the clock stops too (the foul is called before it ticks)
-    const restart = run(s, NO_INPUT, 0.2);
-    expect(restart).toContainEqual(expect.objectContaining({ type: 'freeKick', team: 'away' }));
+    const t0 = s.time;
+    const events = timeline(s, NO_INPUT, SP.whistleDelay + SP.setupTime + 0.05);
+    const foulAt = events.find(({ e }) => e.type === 'foul')!.t;
+    const stop = whistleAt(events, 'stop')!;
+    const restart = whistleAt(events, 'restart')!;
+    expect(foulAt - t0).toBeLessThan(SIM_DT * 1.5);
+    expect(stop - foulAt).toBeCloseTo(SP.whistleDelay, 1);
+    expect(restart - stop).toBeGreaterThanOrEqual(SP.setupTime - 1e-6);
+    expect(events.map(({ e }) => e)).toContainEqual(
+      expect.objectContaining({ type: 'setPiece', kind: 'freeKick', team: 'away' }),
+    );
+    expect(s.clock).toBe(clock); // stopped since the foul
+    // The AI taker plays it within the time allowed.
+    const later = timeline(s, NO_INPUT, SP.takeTime);
+    const kick = later.find(({ e }) => e.type === 'kick')!;
+    expect(kick.t - restart).toBeLessThanOrEqual(SP.takeTime);
+    expect(s.players[(kick.e as Extract<MatchEvent, { type: 'kick' }>).player].team).toBe('away');
     expect(s.phase).toBe('play');
-    expect(s.possession).toBe('away');
-    expect(s.players[s.ballOwner]?.team ?? 'away').toBe('away');
-    expect(victim.fallTimer).toBe(0);
-    for (const q of s.players.filter((p) => p.team === 'home' && !p.sentOff)) {
-      expect(Math.hypot(q.pos.x - spot.x, q.pos.z - spot.z)).toBeGreaterThan(
-        CONFIG.foul.freeKickDistance - 0.5,
-      );
+  });
+
+  it('the ball is dead and teams set up in shape, opponents back from the ball', () => {
+    const { s } = knockdown(4, 8, 2, 6);
+    run(s, NO_INPUT, SP.whistleDelay + 0.1);
+    const sp = s.setPiece!;
+    expect(sp.stage).toBe('setup');
+    expect([s.ball.pos.x, s.ball.pos.z]).toEqual([sp.x, sp.z]);
+    run(s, NO_INPUT, SP.setupTime);
+    expect(s.setPiece!.stage).toBe('ready');
+    expect([s.ball.pos.x, s.ball.pos.z]).toEqual([sp.x, sp.z]);
+    const home = s.players.filter((p) => p.team === 'home' && !p.sentOff);
+    for (const q of home) {
+      expect(Math.hypot(q.pos.x - sp.x, q.pos.z - sp.z)).toBeGreaterThanOrEqual(SP.freeKickDistance - 0.1);
+    }
+    // Defending, but not everyone back on their goal line.
+    const outfield = home.filter((p) => p.role === 'outfield');
+    expect(outfield.some((p) => p.pos.x > -8)).toBe(true);
+  });
+
+  it('a foul inside the area is a penalty: spot, keeper on the line, everyone else out of the box', () => {
+    const { s } = knockdown(4, 8, -12.5, 1); // home #4 fouls away #8 in the home area
+    run(s, NO_INPUT, SP.whistleDelay + SP.setupTime + 0.05);
+    const sp = s.setPiece!;
+    expect(sp).toMatchObject({ kind: 'penalty', team: 'away', stage: 'ready' });
+    expect(sp.x).toBeCloseTo(-(CONFIG.field.length / 2 - CONFIG.field.penaltySpot), 6);
+    expect(sp.z).toBe(0);
+    for (const q of s.players) {
+      if (q.sentOff || q.id === sp.taker || (q.team === 'home' && q.role === 'keeper')) continue;
+      if (q.role === 'keeper') continue; // the taking team's keeper is in their own goal
+      expect(inOwnPenaltyArea('home', q.pos)).toBe(false);
     }
   });
 
+  it('our set piece: you take it, the arrows aim, and you have 12 s before it is kicked anyway', () => {
+    const { s } = knockdown(9, 3, 0, -5); // away #9 fouls home #3
+    run(s, NO_INPUT, SP.whistleDelay + SP.setupTime + 0.05);
+    const sp = s.setPiece!;
+    expect(sp.team).toBe('home');
+    expect(s.controlled).toBe(sp.taker);
+    expect(humanTakingSetPiece(s)).toBe(true);
+    const taker = humanPlayer(s);
+    const at = { ...taker.pos };
+    run(s, press({ moveZ: 1 }), 1); // arrows turn the taker but don't move them or the ball
+    expect(taker.pos).toEqual(at);
+    expect([s.ball.pos.x, s.ball.pos.z]).toEqual([sp.x, sp.z]);
+    expect(s.phase).toBe('setPiece');
+    const events = run(s, NO_INPUT, SP.takeTime);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'kick', player: taker.id }));
+    expect(s.phase).toBe('play');
+    expect(humanTakingSetPiece(s)).toBe(false);
+  });
+
+  it('a penalty can only be shot', () => {
+    const { s } = knockdown(9, 3, 12.5, -1); // away #9 fouls home #3 in the away area
+    run(s, NO_INPUT, SP.whistleDelay + SP.setupTime + 0.05);
+    expect(s.setPiece).toMatchObject({ kind: 'penalty', team: 'home' });
+    run(s, NO_INPUT, SIM_DT); // release the buttons held through the whistle
+    expect(run(s, press({ primary: true }), 0.2).some((e) => e.type === 'kick')).toBe(false);
+    run(s, press({ shoot: true }), 0.4);
+    const events = run(s, NO_INPUT, 0.1);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'kick', kind: 'shot' }));
+  });
+
   it('light contact plays on', () => {
-    const { s, slider } = knockdown();
+    const { s, slider } = knockdown(4, 8, 2, 6);
     slider.vel.x = 1.5;
     const events = run(s, NO_INPUT, SIM_DT);
     expect(events).toContainEqual(expect.objectContaining({ type: 'foul', stopped: false }));
@@ -916,7 +992,12 @@ describe('AI tackle balance', () => {
       );
       if (s.phase === 'fulltime') restartMatch(s);
       for (const e of s.events) {
-        if (e.type !== 'slide' || e.player === s.controlled) continue;
+        if (e.type === 'kickoff') last.clear(); // fresh cooldowns after a reset
+        if (e.type !== 'slide') continue;
+        if (e.player === s.controlled) {
+          last.delete(e.player); // a human slide has the short cooldown
+          continue;
+        }
         slides++;
         const prev = last.get(e.player);
         if (prev !== undefined) expect(s.time - prev).toBeGreaterThanOrEqual(CONFIG.ai.slideCooldown - 1e-6);

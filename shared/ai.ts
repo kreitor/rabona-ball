@@ -122,7 +122,7 @@ function isChaser(state: MatchState, p: PlayerState): boolean {
   return best === p;
 }
 
-function moveTo(p: PlayerState, x: number, z: number, arrive: number): PlayerInput {
+export function moveTo(p: PlayerState, x: number, z: number, arrive: number): PlayerInput {
   const dx = x - p.pos.x;
   const dz = z - p.pos.z;
   const dist = Math.hypot(dx, dz);
@@ -144,7 +144,7 @@ function decidesToSlide(state: MatchState, p: PlayerState): boolean {
 }
 
 /** Deterministic 0..1 from two integers (no Math.random in the sim). */
-function hash01(a: number, b: number): number {
+export function hash01(a: number, b: number): number {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
   h ^= h >>> 15;
   h = Math.imul(h, 0x2c1b3c6d);

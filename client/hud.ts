@@ -4,7 +4,9 @@ import {
   holdRemaining,
   humanPlayer,
   isHolding,
+  humanTakingSetPiece,
   playContinuesPastTime,
+  setPieceTimeLeft,
   type MatchEvent,
   type MatchState,
   type PlayerState,
@@ -136,6 +138,8 @@ export class Hud {
       }
     }
 
+    // The decision stays up for the whole set piece, and a moment after it is taken.
+    if (state.setPiece && this.ref.until !== null) this.ref.until = state.time + CONFIG.render.refZoneLinger;
     if (this.ref.until !== null && state.time > this.ref.until) this.hideDecision();
 
     // Charge fills the four segments one after another.
@@ -151,8 +155,14 @@ export class Hud {
       });
     }
 
-    // While your keeper holds the ball, the bar shows the time left to release it.
-    const charge = isHolding(state, human) ? holdRemaining(state) : chargeRatio(human);
+    // While your keeper holds the ball, or you stand over a set piece, the bar shows the time left.
+    const charge = human.shootHeld
+      ? chargeRatio(human)
+      : isHolding(state, human)
+        ? holdRemaining(state)
+        : humanTakingSetPiece(state)
+          ? setPieceTimeLeft(state)
+          : 0;
     if (charge !== this.last.charge) {
       this.last.charge = charge;
       const n = this.powerFills.length;
@@ -188,7 +198,7 @@ export class Hud {
       if (this.ref.token === token) this.ref.name.textContent = name;
     });
     this.ref.root.hidden = false;
-    this.ref.until = state.time + CONFIG.foul.stopTime + CONFIG.render.refZoneLinger;
+    this.ref.until = state.time + CONFIG.render.refZoneLinger; // extended while the set piece lasts
   }
 
   private hideDecision(): void {

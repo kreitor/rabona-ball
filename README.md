@@ -56,9 +56,22 @@ A slide that hits an opponent before it has played the ball is a foul (`shared/f
 - **Yellow:** a foul that knocks a player down, with severity ≥ `yellowSeverity`. A second yellow is a red.
 - **Red:** a foul on a player who is off the ball, or excessive force (≥ `redSeverity`) from a slide that wasn't aimed at the ball. The player is sent off for the rest of the match (a red marker on the team's scoreboard box).
 
-A foul that knocks a player down or earns a card stops play with a whistle. The decision (card
-and offender) shows in the ref zone, top right. After `CONFIG.foul.stopTime` the fouled team
-restarts with a free kick from the spot, opponents 3 m back. Light contact plays on.
+A foul that knocks a player down or earns a card stops play (light contact plays on). The decision
+(card and offender) shows in the ref zone, top right. Then (`CONFIG.setPiece`):
+
+1. **Foul**, play freezes; **1 s** later the **whistle**. The ball goes on the spot: a **penalty**
+   (painted spot) for a foul inside the defending team's area, otherwise a **free kick** where it
+   happened.
+2. **At least 5 s** while the teams take up position: both keep their shape shifted toward the
+   ball (the fouled team a little upfield, the other goal-side, keepers in goal), opponents 4 m
+   back; at a penalty everyone but the taker and the keeper leaves the area.
+3. **Restart whistle**: the taker has **12 s** to pass or shoot (a penalty can only be shot); out
+   of time, it is kicked anyway. The power bar shows the time left. The clock is stopped
+   throughout.
+
+When it's your team's set piece you take it, in the **shooter's view** (behind the ball, looking at
+the goal): the arrows are relative to that view (up is toward goal). The AI's set pieces stay in the
+broadcast view.
 
 AI defenders don't dive in at every chance: in range they decide to slide only now and then, and
 wait `CONFIG.ai.slideCooldown` seconds between slides.
