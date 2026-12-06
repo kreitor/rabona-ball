@@ -36,7 +36,7 @@ export function createPlayer(spec: PlayerSpec): PlayerState {
     pos: vec3(spec.slotX, 0, spec.slotZ),
     vel: vec3(),
     facing: 0,
-    prevButtons: { primary: false, secondary: false, shoot: false, keeperRush: false, sprint: false },
+    prevButtons: Object.fromEntries(BUTTONS.map((b) => [b, false])) as Record<Button, boolean>,
     shootHeld: false,
     shootHeldTime: 0,
     kickCooldown: 0,
@@ -49,7 +49,7 @@ export function createPlayer(spec: PlayerSpec): PlayerState {
     slideDirX: 1,
     slideDirZ: 0,
     slideHit: false,
-    keeperRushTimer: 0,
+    keeperRushing: false,
     controlLockout: 0,
   };
 }
@@ -79,8 +79,6 @@ export interface PlayerStepResult {
   kicked: boolean;
   /** A sliding tackle connected with the ball. */
   tackled: boolean;
-  /** W pressed while defending: send this team's keeper at the ball. */
-  keeperRush: boolean;
 }
 
 /**
@@ -96,12 +94,11 @@ export function stepPlayer(
   events: MatchEvent[],
 ): PlayerStepResult {
   const pressed = (b: Button) => input[b] && !p.prevButtons[b];
-  const result: PlayerStepResult = { kicked: false, tackled: false, keeperRush: false };
+  const result: PlayerStepResult = { kicked: false, tackled: false };
 
   p.kickCooldown = Math.max(0, p.kickCooldown - dt);
   p.slideCooldown = Math.max(0, p.slideCooldown - dt);
   p.controlLockout = Math.max(0, p.controlLockout - dt);
-  p.keeperRushTimer = Math.max(0, p.keeperRushTimer - dt);
 
   if (p.slideTimer > 0) {
     result.tackled = stepSlide(p, ball, dt, events);
@@ -141,7 +138,6 @@ export function stepPlayer(
       p.shootHeld = false;
       p.shootHeldTime = 0;
       if (pressed('secondary') && p.slideCooldown === 0) startSlide(p, input, events);
-      if (pressed('keeperRush')) result.keeperRush = true;
     }
   }
 

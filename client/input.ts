@@ -14,6 +14,8 @@ export class InputManager {
   private readonly keys = new Set<string>();
   /** Set on keydown so a press+release between two sim steps still registers for one step. */
   private readonly latched = new Set<Button>();
+  /** Buttons ignored until released (held while leaving a menu). */
+  private readonly suppressed = new Set<Button>();
 
   constructor(target: Window = window) {
     target.addEventListener('keydown', (e) => {
@@ -25,6 +27,16 @@ export class InputManager {
     });
     target.addEventListener('keyup', (e) => this.keys.delete(e.code));
     target.addEventListener('blur', () => this.keys.clear());
+  }
+
+  /**
+   * Ignore every button that is down right now until it is released, and drop pending taps.
+   * Called when returning from a menu so the confirm press doesn't become a pass or shot.
+   */
+  suppressHeld(): void {
+    this.latched.clear();
+    const now = this.sample();
+    for (const b of BUTTONS) if (now[b]) this.suppressed.add(b);
   }
 
   /** Read the current input for one sim step. Consumes tap latches. */
@@ -58,6 +70,12 @@ export class InputManager {
       }
     }
 
+    for (const b of BUTTONS) {
+      if (!this.suppressed.has(b)) continue;
+      if (input[b]) input[b] = false;
+      else this.suppressed.delete(b);
+    }
+
     const len = Math.hypot(x, z);
     if (len > 1) {
       x /= len;
@@ -67,13 +85,7 @@ export class InputManager {
   }
 }
 
-const NO_BUTTONS: Record<Button, boolean> = {
-  primary: false,
-  secondary: false,
-  shoot: false,
-  keeperRush: false,
-  sprint: false,
-};
+const NO_BUTTONS = Object.fromEntries(BUTTONS.map((b) => [b, false])) as Record<Button, boolean>;
 
 function firstGamepad(): Gamepad | null {
   if (!navigator.getGamepads) return null;

@@ -1,7 +1,9 @@
 import {
   chargeRatio,
   CONFIG,
+  holdRemaining,
   humanPlayer,
+  isHolding,
   type GameMode,
   type MatchEvent,
   type MatchState,
@@ -9,6 +11,10 @@ import {
 } from '../shared';
 
 const TEAMS: readonly Team[] = ['home', 'away'];
+
+function all<T extends HTMLElement = HTMLElement>(selector: string): T[] {
+  return Array.from(document.querySelectorAll<T>(selector));
+}
 
 function el<T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document): T {
   const node = root.querySelector<T>(selector);
@@ -22,21 +28,21 @@ export function formatClock(seconds: number): string {
 }
 
 /**
- * DOM overlay matching the Figma "GAME" frame. Reads sim state each frame and
+ * DOM overlay matching the Figma "GAME" frame (and the scoreboard on the "PAUSE" frame). Reads sim state each frame and
  * only writes to the DOM when a displayed value changes.
  */
 export class Hud {
-  private readonly clock = el('#clock');
-  private readonly scores: Record<Team, HTMLElement> = {
-    home: el('#score-home'),
-    away: el('#score-away'),
+  /** The clock and score appear twice: in the HUD and on the pause screen. */
+  private readonly clocks = all('[data-bind="clock"]');
+  private readonly scores: Record<Team, HTMLElement[]> = {
+    home: all('[data-bind="score-home"]'),
+    away: all('[data-bind="score-away"]'),
   };
   private readonly powerFills = Array.from(
     el('#power-home').querySelectorAll<HTMLElement>('.hud-power-fill'),
   );
   private readonly banner = el('#banner');
-  private readonly help = el('#help');
-  private readonly last = { clock: '', home: -1, away: -1, charge: -1, number: -1 };
+  private readonly last = { clock: '', home: -1, away: -1, charge: -1, number: -1, stoppage: false };
   private readonly homeNumber = el('.hud-player[data-team="home"] .hud-player-number');
   private readonly modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.hud-mode-option'));
 
@@ -50,9 +56,10 @@ export class Hud {
 
     for (const team of TEAMS) {
       const cfg = CONFIG.teams[team];
-      const name = el(`.hud-team-name[data-team="${team}"]`);
-      name.textContent = cfg.abbr;
-      name.style.setProperty('--team-color', cfg.color);
+      for (const name of all(`.hud-team-name[data-team="${team}"]`)) {
+        name.textContent = cfg.abbr;
+        name.style.setProperty('--team-color', cfg.color);
+      }
 
       const panel = el(`.hud-player[data-team="${team}"]`);
       el('.hud-player-number', panel).textContent = String(cfg.player.number);
@@ -71,20 +78,26 @@ export class Hud {
       case 'kickoff':
         this.banner.classList.remove('show');
         break;
-      case 'kick':
-        this.help.classList.add('hidden'); // the player has figured out the controls
-        break;
     }
   }
 
   update(state: MatchState): void {
     const clock = formatClock(state.clock);
-    if (clock !== this.last.clock) this.clock.textContent = this.last.clock = clock;
+    if (clock !== this.last.clock) {
+      this.last.clock = clock;
+      for (const c of this.clocks) c.textContent = clock;
+    }
+    // Final attack: 00:00 but play goes on until the attack is defended or finished.
+    const stoppage = state.finalAttack !== null;
+    if (stoppage !== this.last.stoppage) {
+      this.last.stoppage = stoppage;
+      for (const c of this.clocks) c.classList.toggle('is-stoppage', stoppage);
+    }
 
     for (const team of TEAMS) {
       if (state.score[team] !== this.last[team]) {
         this.last[team] = state.score[team];
-        this.scores[team].textContent = String(state.score[team]);
+        for (const s of this.scores[team]) s.textContent = String(state.score[team]);
       }
     }
 
@@ -95,7 +108,8 @@ export class Hud {
       this.homeNumber.textContent = String(human.number);
     }
 
-    const charge = chargeRatio(human);
+    // While your keeper holds the ball, the bar shows the time left to release it.
+    const charge = isHolding(state, human) ? holdRemaining(state) : chargeRatio(human);
     if (charge !== this.last.charge) {
       this.last.charge = charge;
       const n = this.powerFills.length;

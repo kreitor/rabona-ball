@@ -16,18 +16,35 @@ npm run build      # production bundle in dist/
 
 ## Controls
 
-| Key                 | Your team has the ball (or it's loose) | Opponent has the ball   |
-| ------------------- | -------------------------------------- | ----------------------- |
-| Arrows / left stick | Move                                   | Move                    |
-| E                   | Sprint                                 | Sprint                  |
-| X                   | Pass                                   | Follow the ball carrier |
-| D                   | High pass                              | Sliding tackle          |
-| A (hold)            | Shoot (power bar charges)              | —                       |
-| W                   | —                                      | Keeper rushes the ball  |
+| Key                                        | Your team has the ball (or it's loose)                    | Opponent has the ball                                                          |
+| ------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Arrows / left stick                        | Move                                                      | Move                                                                           |
+| E                                          | Sprint                                                    | Sprint                                                                         |
+| X                                          | Pass                                                      | Follow the ball carrier                                                        |
+| D                                          | High pass                                                 | Sliding tackle                                                                 |
+| A (hold)                                   | Shoot (power bar charges)                                 | —                                                                              |
+| W (hold)                                   | —                                                         | Keeper rushes the ball; goes back to goal on release or when your team wins it |
+| Q                                          | —                                                         | Change player (to the teammate nearest the ball)                               |
+| X / D with the ball in your keeper's hands | Throw to a teammate / kick long (must release within 6 s) |                                                                                |
+| Esc / P / gamepad Start                    | Pause                                                     | Pause                                                                          |
 
 Gamepad buttons are mapped in `CONFIG.input.gamepad`. The ball is gently "magnetised" to the
 player controlling it: you gain control by picking up a nearby slow ball, intercepting a pass or
 shot, or winning a sliding tackle. A controlled ball can only be won back with a tackle.
+
+## Final whistle
+
+When the clock hits 00:00, full time is called straight away, unless a team won the ball in the
+last 5 seconds and still has it. Then play goes on (the clock pulses) until that attack is
+**defended** (the other team touches the ball) or **finished** (a shot goes in or is resolved),
+for at most 15 seconds. A goal from the final attack counts and the match ends without a kickoff.
+Tunable in `CONFIG.match.finalAttack`.
+
+## Keepers
+
+Inside their own penalty area keepers catch the ball in their hands (shots too hard to hold are
+parried). You take over your keeper while they hold it: **X** throws it to a teammate, **D** kicks
+it long. After 6 seconds it is kicked long automatically; the power bar shows the time left.
 
 ## Modes
 

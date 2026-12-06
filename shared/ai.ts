@@ -24,17 +24,25 @@ function keeperInput(state: MatchState, p: PlayerState): PlayerInput {
   const { ball } = state;
   const sign = attackSign(p);
 
+  if (state.keeperHold?.player === p.id) {
+    // Ball in hand: look up, then roll it out to a teammate (X).
+    const ready = state.keeperHold.time >= KP.aiHoldTime;
+    return { ...NO_INPUT, moveX: sign, primary: ready && !p.prevButtons.primary };
+  }
   if (state.ballOwner === p.id) {
-    // Clear it: high pass up the pitch.
+    // At their feet outside the hands rule: clear it with a high pass up the pitch.
     return { ...NO_INPUT, moveX: sign, secondary: !p.prevButtons.secondary };
   }
-  const ballDist = Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z);
+  // Claim distance is measured from the keeper's goal spot, so a keeper who has come out
+  // (or been sent out with W) goes back to goal once the ball is no longer near it.
+  const spotX = -sign * (HALF_L - KP.lineOffset);
+  const ballNearGoal = Math.hypot(ball.pos.x - spotX, ball.pos.z) < KP.claimRange;
   const opponentOrLoose = state.ballOwner < 0 || state.players[state.ballOwner].team !== p.team;
-  if (p.keeperRushTimer > 0 || (opponentOrLoose && ballDist < KP.claimRange)) {
+  if (p.keeperRushing || (opponentOrLoose && ballNearGoal)) {
     return { ...moveTo(p, ball.pos.x, ball.pos.z, 0), sprint: true };
   }
   // Hold a spot just off the goal line, sliding across with the ball.
-  const x = -sign * (HALF_L - KP.lineOffset);
+  const x = spotX;
   const z = clamp(ball.pos.z * 0.5, -(GOAL_HALF_W - 0.3), GOAL_HALF_W - 0.3);
   return moveTo(p, x, z, AI.arriveRadius);
 }

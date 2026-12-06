@@ -10,14 +10,14 @@
     <canvas id="game"></canvas>
     <div id="hud">
       <div class="hud-top-left">
-        <div class="hud-box hud-box--dark hud-time" id="clock">00:00</div>
+        <div class="hud-box hud-box--dark hud-time" id="clock" data-bind="clock">00:00</div>
         <div class="hud-scoreboard">
           <div class="hud-team">
             <div class="hud-box hud-team-name" data-team="home"></div>
-            <div class="hud-box hud-score" id="score-home">0</div>
+            <div class="hud-box hud-score" id="score-home" data-bind="score-home">0</div>
           </div>
           <div class="hud-team">
-            <div class="hud-box hud-score" id="score-away">0</div>
+            <div class="hud-box hud-score" id="score-away" data-bind="score-away">0</div>
             <div class="hud-box hud-team-name" data-team="away"></div>
           </div>
         </div>
@@ -69,12 +69,106 @@
       </div>
 
       <div id="banner" class="hud-box hud-box--dark"></div>
-      <div id="help">
-        Move: arrows / left stick &nbsp;·&nbsp; Sprint: E<br />
-        Attack — X pass · D high pass · A shoot (hold to charge)<br />
-        Defence — X follow ball carrier · D sliding tackle · W keeper rush
+      <div id="help" class="hud-hints" aria-label="Controls">
+        <span class="hint-group">
+          <span class="hint"><kbd>←↑↓→</kbd>Move</span>
+          <span class="hint"><kbd>E</kbd>Sprint</span>
+        </span>
+        <span class="hint-group">
+          <b>Attack</b>
+          <span class="hint"><kbd>X</kbd>Pass</span>
+          <span class="hint"><kbd>D</kbd>High pass</span>
+          <span class="hint"><kbd>A</kbd>Shoot (hold)</span>
+        </span>
+        <span class="hint-group">
+          <b>Defence</b>
+          <span class="hint"><kbd>X</kbd>Follow</span>
+          <span class="hint"><kbd>D</kbd>Slide</span>
+          <span class="hint"><kbd>W</kbd>Keeper (hold)</span>
+          <span class="hint"><kbd>Q</kbd>Switch</span>
+        </span>
+        <span class="hint-group">
+          <b>Keeper ball</b>
+          <span class="hint"><kbd>X</kbd>Throw</span>
+          <span class="hint"><kbd>D</kbd>Kick long</span>
+        </span>
+        <span class="hint-group">
+          <span class="hint"><kbd>P</kbd><kbd>Esc</kbd>Pause</span>
+        </span>
       </div>
     </div>
+    <!-- Pause screen (Figma "PAUSE" frame). Esc / P / gamepad Start. -->
+    <div id="pause" class="pause" hidden>
+      <div class="pause-backdrop"></div>
+
+      <div class="pause-score">
+        <div class="hud-box hud-box--dark pause-time" data-bind="clock">00:00</div>
+        <div class="pause-scoreboard">
+          <div class="pause-team">
+            <div class="hud-box hud-team-name pause-team-name" data-team="home"></div>
+            <div class="hud-box pause-digit" data-bind="score-home">0</div>
+          </div>
+          <div class="pause-team">
+            <div class="hud-box pause-digit pause-digit--away" data-bind="score-away">0</div>
+            <div class="hud-box hud-team-name pause-team-name" data-team="away"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pause-panel" data-view="menu" role="menu" aria-label="Paused">
+        <button type="button" class="hud-box pause-item" role="menuitem" data-action="continue">
+          <img src="/client/icons/football-fill.svg" width="24" height="24" alt="" data-tone="black" />
+          <span>CONTINUE</span>
+        </button>
+        <button type="button" class="hud-box pause-item" role="menuitem" data-action="restart">
+          <img src="/client/icons/reset-right-line.svg" width="24" height="24" alt="" data-tone="white" />
+          <span>RESTART</span>
+        </button>
+        <button type="button" class="hud-box pause-item" role="menuitem" data-action="stats">
+          <img src="/client/icons/bar-chart-line.svg" width="24" height="24" alt="" data-tone="white" />
+          <span>MATCH STATS</span>
+        </button>
+        <div class="pause-divider" role="separator"></div>
+        <!-- There is no main menu yet, so this item is disabled. -->
+        <button
+          type="button"
+          class="hud-box pause-item"
+          role="menuitem"
+          data-action="quit"
+          aria-disabled="true"
+          title="Main menu coming soon"
+        >
+          <img src="/client/icons/logout-box-line.svg" width="24" height="24" alt="" data-tone="white" />
+          <span>QUIT TO MAIN MENU</span>
+        </button>
+      </div>
+
+      <!-- Match stats: not in the design yet; built from the menu's boxes. -->
+      <div class="pause-panel" data-view="stats" role="menu" aria-label="Match stats" hidden>
+        <div class="hud-box hud-box--dark pause-stat">
+          <b data-stat="home.possession"></b><span>POSSESSION</span><b data-stat="away.possession"></b>
+        </div>
+        <div class="hud-box hud-box--dark pause-stat">
+          <b data-stat="home.shots"></b><span>SHOTS</span><b data-stat="away.shots"></b>
+        </div>
+        <div class="hud-box hud-box--dark pause-stat">
+          <b data-stat="home.passes"></b><span>PASSES</span><b data-stat="away.passes"></b>
+        </div>
+        <div class="hud-box hud-box--dark pause-stat">
+          <b data-stat="home.tackles"></b><span>TACKLES</span><b data-stat="away.tackles"></b>
+        </div>
+        <div class="pause-divider" role="separator"></div>
+        <button type="button" class="hud-box pause-item" role="menuitem" data-action="back">
+          <img src="/client/icons/football-fill.svg" width="24" height="24" alt="" data-tone="black" />
+          <span>BACK</span>
+        </button>
+      </div>
+
+      <div class="pause-label">
+        <span class="pause-icon" aria-hidden="true"><i></i><i></i></span>PAUSED
+      </div>
+    </div>
+
     <script type="module" src="/client/main.ts"></script>
   </body>
 </html>

@@ -1,12 +1,11 @@
 import { CONFIG } from './config';
+import { canCatch, inOwnPenaltyArea, startHold } from './keeper';
 import { isSliding } from './player';
-import type { MatchEvent, MatchState, PlayerState } from './types';
+import type { ControlHow, MatchEvent, MatchState, PlayerState } from './types';
 
 const C = CONFIG.control;
 const P = CONFIG.player;
 const B = CONFIG.ball;
-
-type ControlHow = 'pickup' | 'intercept' | 'tackle';
 
 /** Horizontal gap between a player's body surface and the ball surface. */
 function gapToBall(p: PlayerState, state: MatchState): number {
@@ -22,6 +21,10 @@ export function giveControl(state: MatchState, p: PlayerState, how: ControlHow, 
   if (state.ballOwner === p.id) return;
   state.ballOwner = p.id;
   state.possession = p.team;
+  if (state.controlTeam !== p.team) {
+    state.controlTeam = p.team;
+    state.controlGainedAt = state.clock;
+  }
   events.push({ type: 'control', player: p.id, how });
 }
 
@@ -29,10 +32,24 @@ export function giveControl(state: MatchState, p: PlayerState, how: ControlHow, 
  * Interception: a loose ball struck a player's body. Kill most of the relative speed
  * (first touch) and hand them control. Called after the body collision resolved.
  */
-export function onBodyContact(state: MatchState, p: PlayerState, events: MatchEvent[]): void {
+export function onBodyContact(
+  state: MatchState,
+  p: PlayerState,
+  impactSpeed: number,
+  events: MatchEvent[],
+): void {
   // A ball under someone's control can only be won with a tackle, not by walking into it.
   if (state.ballOwner >= 0 && state.ballOwner !== p.id) return;
   state.possession = p.team;
+  if (
+    p.role === 'keeper' &&
+    impactSpeed > CONFIG.keeper.catchMaxSpeed &&
+    inOwnPenaltyArea(p.team, state.ball.pos)
+  ) {
+    p.controlLockout = CONFIG.keeper.parryLockout; // parried: the rebound is loose
+    return;
+  }
+  if (canCatch(state, p)) return catchBall(state, p, events);
   if (!canControl(p, state) || state.ballOwner === p.id) return;
   const v = state.ball.vel;
   v.x = p.vel.x + (v.x - p.vel.x) * (1 - C.trapDamping);
@@ -46,6 +63,12 @@ export function onBodyContact(state: MatchState, p: PlayerState, events: MatchEv
  */
 export function updateBallControl(state: MatchState, dt: number, events: MatchEvent[]): void {
   const { ball, players } = state;
+  if (state.keeperHold) return;
+
+  // Keepers catch first: in their own area they take a ball in their hands, even a quick one.
+  for (const p of players) {
+    if (canCatch(state, p)) return catchBall(state, p, events);
+  }
 
   if (state.ballOwner >= 0) {
     const owner = players[state.ballOwner];
@@ -70,6 +93,12 @@ export function updateBallControl(state: MatchState, dt: number, events: MatchEv
     bestGap = gap;
   }
   if (best) giveControl(state, best, 'pickup', events);
+}
+
+function catchBall(state: MatchState, keeper: PlayerState, events: MatchEvent[]): void {
+  state.ballOwner = -1; // giveControl skips a no-op when the keeper already had it at their feet
+  giveControl(state, keeper, 'catch', events);
+  startHold(state, keeper);
 }
 
 /** Damped spring pulling the ball to a point just in front of the owner, with a capped force. */

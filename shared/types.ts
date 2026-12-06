@@ -3,9 +3,10 @@ import type { Vec3 } from './math';
 /**
  * Context-sensitive buttons. What each does depends on possession (see CONFIG.input.keys):
  * attacking → primary = pass, secondary = high pass, shoot = shot;
- * defending → primary = follow ball carrier, secondary = sliding tackle, keeperRush = keeper rush.
+ * defending → primary = follow ball carrier, secondary = sliding tackle, keeperRush = keeper rush (held),
+ * switchPlayer = change to another teammate.
  */
-export const BUTTONS = ['primary', 'secondary', 'shoot', 'keeperRush', 'sprint'] as const;
+export const BUTTONS = ['primary', 'secondary', 'shoot', 'keeperRush', 'switchPlayer', 'sprint'] as const;
 export type Button = (typeof BUTTONS)[number];
 
 /** One tick of player intent. Produced by the client, consumed by the sim. */
@@ -23,6 +24,7 @@ export const NO_INPUT: Readonly<PlayerInput> = {
   secondary: false,
   shoot: false,
   keeperRush: false,
+  switchPlayer: false,
   sprint: false,
 };
 
@@ -70,24 +72,47 @@ export interface PlayerState {
   slideDirX: number;
   slideDirZ: number;
   slideHit: boolean;
-  /** > 0 while a keeper is rushing at the ball (W). */
-  keeperRushTimer: number;
+  /** A keeper rushing at the ball: only while W is held and the opponent has the ball. */
+  keeperRushing: boolean;
   /** > 0: can't gain control of the ball (just kicked it). */
   controlLockout: number;
 }
 
 export type MatchPhase = 'play' | 'goal' | 'fulltime';
 
+export type ControlHow = 'pickup' | 'intercept' | 'tackle' | 'catch';
+
 export type MatchEvent =
   | { type: 'kick'; player: number; kind: KickKind; power: number }
   | { type: 'slide'; team: Team }
   | { type: 'tackle'; team: Team }
-  | { type: 'control'; player: number; how: 'pickup' | 'intercept' | 'tackle' }
+  | { type: 'control'; player: number; how: ControlHow }
+  | { type: 'keeperRelease'; player: number; kind: 'throw' | 'punt'; auto: boolean }
   | { type: 'keeperRush'; team: Team }
   | { type: 'bounce'; speed: number }
   | { type: 'goal'; team: Team }
   | { type: 'kickoff' }
+  | { type: 'finalAttack'; team: Team }
   | { type: 'fulltime' };
+
+export interface TeamStats {
+  /** Seconds of play with this team in possession. */
+  possession: number;
+  shots: number;
+  /** Passes and high passes. */
+  passes: number;
+  /** Sliding tackles that won the ball. */
+  tackles: number;
+}
+
+/** Play continuing past 00:00 because a team had just won the ball (see CONFIG.match.finalAttack). */
+export interface FinalAttack {
+  team: Team;
+  /** Seconds since the clock hit 0. */
+  elapsed: number;
+  /** `elapsed` when the attacking team shot, or -1. */
+  shotAt: number;
+}
 
 export interface MatchState {
   mode: GameMode;
@@ -98,14 +123,23 @@ export interface MatchState {
   /** Seconds of match time remaining. */
   clock: number;
   score: Record<Team, number>;
+  stats: Record<Team, TeamStats>;
   /** Team that last touched the ball; null after kickoff until someone touches it. */
   possession: Team | null;
   /** Team taking the next kickoff (home first, then whoever conceded). */
   kickoffTeam: Team;
+  /** Team that most recently gained control of the ball, and the clock reading when it did. */
+  controlTeam: Team | null;
+  controlGainedAt: number;
+  finalAttack: FinalAttack | null;
+  /** A keeper holding the ball in their hands, and for how long. */
+  keeperHold: { player: number; time: number } | null;
   ball: BallState;
   players: PlayerState[];
   /** Index of the human-controlled player (always on the home team). */
   controlled: number;
+  /** > 0 after a manual player change (Q): automatic switching waits. */
+  switchLockout: number;
   /** Index of the player with the ball under control, or -1 when it is loose. */
   ballOwner: number;
   /** Events produced by the most recent step (cleared at the start of each step). */

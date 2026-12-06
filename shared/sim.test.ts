@@ -235,16 +235,55 @@ describe('5v5 sandbox', () => {
     expect(me.role).toBe('outfield');
   });
 
-  it('W while defending sends the home keeper at the ball', () => {
+  it('W sends the keeper at the ball only while held, then the keeper goes back to goal', () => {
     const s = createMatch('5v5');
     s.possession = 'away';
     const keeper = s.players.find((p) => p.team === 'home' && p.role === 'keeper')!;
-    s.ball.pos.x = -8;
-    const before = keeper.pos.x;
-    const events = run(s, press({ keeperRush: true }), SIM_DT);
+    const spotX = keeper.pos.x;
+    s.ball.pos.x = -6;
+    const events = run(s, press({ keeperRush: true }), 0.8);
     expect(events).toContainEqual({ type: 'keeperRush', team: 'home' });
-    run(s, NO_INPUT, 0.8);
-    expect(keeper.pos.x).toBeGreaterThan(before + 2);
+    expect(keeper.keeperRushing).toBe(true);
+    expect(keeper.pos.x).toBeGreaterThan(spotX + 2);
+
+    run(s, NO_INPUT, SIM_DT); // key released
+    expect(keeper.keeperRushing).toBe(false);
+    run(s, NO_INPUT, 1.5); // (later it may come out again to claim an attacker's ball near goal)
+    expect(Math.abs(keeper.pos.x - spotX)).toBeLessThan(0.6);
+  });
+
+  it('the keeper stops rushing as soon as their team has the ball', () => {
+    const s = createMatch('5v5');
+    s.possession = 'away';
+    const keeper = s.players.find((p) => p.team === 'home' && p.role === 'keeper')!;
+    s.ball.pos.x = -6;
+    run(s, press({ keeperRush: true }), 0.3);
+    expect(keeper.keeperRushing).toBe(true);
+    s.possession = 'home'; // e.g. a teammate won it
+    run(s, press({ keeperRush: true }), SIM_DT);
+    expect(keeper.keeperRushing).toBe(false);
+  });
+
+  it('Q while defending changes to the teammate nearest the ball', () => {
+    const s = createMatch('5v5');
+    s.possession = 'away';
+    const before = s.controlled;
+    run(s, press({ switchPlayer: true }), SIM_DT);
+    const after = s.controlled;
+    expect(after).not.toBe(before);
+    expect(s.players[after].team).toBe('home');
+    expect(s.players[after].role).toBe('outfield');
+    run(s, press({ switchPlayer: true }), 0.5); // holding Q does not keep cycling
+    expect(s.controlled).toBe(after);
+    run(s, NO_INPUT, 0.5); // and auto-switch does not immediately undo it
+    expect(s.controlled).toBe(after);
+  });
+
+  it('Q does nothing while attacking', () => {
+    const s = createMatch('5v5');
+    const before = s.controlled;
+    run(s, press({ switchPlayer: true }), SIM_DT);
+    expect(s.controlled).toBe(before);
   });
 
   it('control switches to the home player who receives a pass', () => {
@@ -295,6 +334,7 @@ describe('5v5 sandbox', () => {
       secondary: t % 170 > 160,
       shoot: t % 240 > 200,
       keeperRush: t % 400 > 390,
+      switchPlayer: t % 500 > 495,
       sprint: t % 300 > 150,
     });
     const a = createMatch('5v5');
@@ -309,6 +349,184 @@ describe('5v5 sandbox', () => {
       expect(Math.abs(a.ball.pos.z)).toBeLessThanOrEqual(halfW);
     }
     expect(a).toEqual(b);
+  });
+});
+
+describe('keeper handling', () => {
+  const KP = CONFIG.keeper;
+  const homeKeeper = (s: MatchState) => s.players.find((p) => p.team === 'home' && p.role === 'keeper')!;
+
+  /** 5v5 with an away shot rolling at the home keeper from inside the area. */
+  function shotAtKeeper(speed = 12): MatchState {
+    const s = createMatch('5v5');
+    const k = homeKeeper(s);
+    s.possession = 'away';
+    s.ball.pos.x = k.pos.x + 3;
+    s.ball.pos.z = k.pos.z;
+    s.ball.vel.x = -speed;
+    return s;
+  }
+
+  it('catches a shot in their own area and the human takes over the keeper', () => {
+    const s = shotAtKeeper();
+    const events = run(s, NO_INPUT, 0.5);
+    const k = homeKeeper(s);
+    expect(events).toContainEqual({ type: 'control', player: k.id, how: 'catch' });
+    expect(s.keeperHold?.player).toBe(k.id);
+    expect(s.controlled).toBe(k.id);
+    expect(s.ball.pos.y).toBeCloseTo(KP.handsHeight, 5);
+  });
+
+  it('parries a shot too hard to hold', () => {
+    const s = shotAtKeeper(KP.catchMaxSpeed + 6);
+    run(s, NO_INPUT, 0.3);
+    expect(s.keeperHold).toBeNull();
+  });
+
+  it('cannot handle outside the area', () => {
+    const s = createMatch('5v5');
+    const k = homeKeeper(s);
+    k.pos.x = -15 + CONFIG.field.penaltyArea.depth + 2; // stepped out of the box
+    s.ball.pos.x = k.pos.x + 1.5;
+    s.ball.pos.z = k.pos.z;
+    s.ball.vel.x = -8;
+    s.possession = 'away';
+    run(s, NO_INPUT, 0.4);
+    expect(s.keeperHold).toBeNull();
+  });
+
+  it('X throws it to a teammate', () => {
+    const s = shotAtKeeper();
+    run(s, NO_INPUT, 0.5);
+    const k = homeKeeper(s);
+    const events = run(s, press({ primary: true }), SIM_DT);
+    expect(events).toContainEqual({ type: 'keeperRelease', player: k.id, kind: 'throw', auto: false });
+    expect(s.keeperHold).toBeNull();
+    expect(s.ball.pos.y).toBeCloseTo(r, 5); // rolled out
+    expect(s.players[s.controlled].role).toBe('outfield'); // control back to the outfield
+    const later = run(s, NO_INPUT, 2.5);
+    const receivedBy = later.find((e) => e.type === 'control');
+    expect(receivedBy && s.players[(receivedBy as { player: number }).player].team).toBe('home');
+  });
+
+  it('D kicks it long into play', () => {
+    const s = shotAtKeeper();
+    run(s, NO_INPUT, 0.5);
+    const events = run(s, press({ secondary: true }), SIM_DT);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'keeperRelease', kind: 'punt', auto: false }),
+    );
+    expect(s.ball.vel.x).toBeGreaterThan(10);
+    expect(s.ball.vel.y).toBeGreaterThan(5);
+  });
+
+  it('must release within the hold limit: kicked long automatically', () => {
+    const s = shotAtKeeper();
+    run(s, NO_INPUT, 0.5);
+    expect(s.keeperHold).not.toBeNull();
+    const events = run(s, NO_INPUT, KP.holdLimit);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'keeperRelease', kind: 'punt', auto: true }),
+    );
+    expect(s.keeperHold).toBeNull();
+  });
+
+  it('a held ball cannot be tackled away and the keeper stays in the area', () => {
+    const s = shotAtKeeper();
+    run(s, NO_INPUT, 0.5);
+    const k = homeKeeper(s);
+    run(s, press({ moveX: 1, sprint: true }), 2); // try to run out of the box
+    expect(k.pos.x).toBeLessThanOrEqual(-15 + CONFIG.field.penaltyArea.depth);
+    expect(s.keeperHold?.player).toBe(k.id);
+  });
+
+  it('AI keepers distribute after a short hold', () => {
+    const s = createMatch('5v5');
+    const k = s.players.find((p) => p.team === 'away' && p.role === 'keeper')!;
+    s.possession = 'home';
+    s.ball.pos.x = k.pos.x - 3;
+    s.ball.pos.z = k.pos.z;
+    s.ball.vel.x = 12;
+    const events = run(s, NO_INPUT, 0.5 + KP.aiHoldTime);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'keeperRelease', player: k.id, kind: 'throw' }),
+    );
+  });
+});
+
+describe('final attack at the whistle', () => {
+  const FA = CONFIG.match.finalAttack;
+
+  /** Solo match with the clock about to expire and the ball at the player's feet. */
+  function lateMatch(clock: number, x = -2): MatchState {
+    const s = setup(x);
+    s.clock = clock;
+    return s;
+  }
+
+  it('blows full time on 0 when nobody has just won the ball', () => {
+    const s = lateMatch(0.5);
+    s.ball.pos.x = 5; // loose, nobody near it
+    const events = run(s, NO_INPUT, 0.6);
+    expect(events).toContainEqual({ type: 'fulltime' });
+    expect(s.phase).toBe('fulltime');
+  });
+
+  it('does not extend for control won before the last seconds', () => {
+    const s = lateMatch(FA.window + 2);
+    run(s, NO_INPUT, SIM_DT); // picks up the ball with ~7 s left
+    expect(s.ballOwner).toBe(0);
+    const events = run(s, press({ moveZ: -0.3 }), FA.window + 2.1); // keep it, away from the goals
+    expect(s.possession).toBe('home');
+    expect(events.some((e) => e.type === 'finalAttack')).toBe(false);
+    expect(s.phase).toBe('fulltime');
+  });
+
+  it('plays on past 0 after a late ball win, until the attack is defended', () => {
+    const s = lateMatch(2);
+    run(s, NO_INPUT, SIM_DT); // wins the ball with 2 s left
+    const events = run(s, press({ moveX: 1 }), 2.5); // keeps dribbling through 0
+    expect(events).toContainEqual({ type: 'finalAttack', team: 'home' });
+    expect(s.phase).toBe('play');
+    expect(s.clock).toBe(0);
+
+    s.possession = 'away'; // e.g. an opponent touched it: defended
+    const after = run(s, press({ moveX: 1 }), SIM_DT);
+    expect(after).toContainEqual({ type: 'fulltime' });
+  });
+
+  it('a goal from the final attack counts, then full time (no kickoff)', () => {
+    const s = lateMatch(1, 2);
+    run(s, NO_INPUT, SIM_DT);
+    run(s, press({ moveX: 1 }), 1.2); // into the final attack, ~10 m from goal
+    expect(s.finalAttack?.team).toBe('home');
+    run(s, press({ shoot: true }), 0.4);
+    const events = run(s, NO_INPUT, 1 + CONFIG.match.goalCelebrationTime);
+    expect(events).toContainEqual({ type: 'goal', team: 'home' });
+    expect(events).toContainEqual({ type: 'fulltime' });
+    expect(events.some((e) => e.type === 'kickoff')).toBe(false);
+    expect(s.score.home).toBe(1);
+  });
+
+  it('a shot that misses ends the attack once it is resolved', () => {
+    const s = lateMatch(1, -2);
+    run(s, NO_INPUT, SIM_DT);
+    run(s, press({ moveZ: -0.5 }), 1.2); // dribble toward the far side wall
+    expect(s.finalAttack).not.toBeNull();
+    run(s, press({ moveZ: -0.5, shoot: true }), 0.3); // and fire into it
+    const events = run(s, NO_INPUT, FA.shotResolveTime + 0.1);
+    expect(events).toContainEqual({ type: 'fulltime' });
+    expect(s.score.home).toBe(0);
+  });
+
+  it('cannot run forever', () => {
+    const s = lateMatch(1);
+    run(s, NO_INPUT, SIM_DT);
+    const move = (t: number) => press({ moveX: Math.cos(t), moveZ: Math.sin(t) });
+    let t = 0;
+    while (s.phase === 'play' && t < 60 * 30) stepMatch(s, move(t++ / 40), SIM_DT);
+    expect(s.phase).toBe('fulltime');
+    expect(t * SIM_DT).toBeLessThan(1 + FA.maxDuration + 0.2);
   });
 });
 
@@ -327,6 +545,16 @@ describe('match', () => {
     expect(s.ballOwner).toBe(-1);
   });
 
+  it('tracks match stats and clears them on restart', () => {
+    const s = setup(-2);
+    run(s, press({ primary: true }), SIM_DT);
+    run(s, NO_INPUT, 1);
+    expect(s.stats.home.passes).toBe(1);
+    expect(s.stats.home.possession).toBeGreaterThan(0.9);
+    restartMatch(s);
+    expect(s.stats.home).toEqual({ possession: 0, shots: 0, passes: 0, tackles: 0 });
+  });
+
   it('is deterministic for identical input', () => {
     const script = (t: number): PlayerInput => ({
       moveX: Math.sin(t * 0.07),
@@ -335,6 +563,7 @@ describe('match', () => {
       secondary: t % 150 > 140,
       shoot: t % 200 > 150,
       keeperRush: false,
+      switchPlayer: false,
       sprint: t % 300 > 100,
     });
     const a = createMatch();

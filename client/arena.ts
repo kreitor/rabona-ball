@@ -80,7 +80,7 @@ export function buildArena(scene: THREE.Scene): void {
     }
   }
   addBox(arena, F.length, 0.06, 0.06, 0, F.wallHeight, -HALF_W, frameMat);
-  addBox(arena, F.length, 0.06, 0.06, 0, F.wallHeight, HALF_W, frameMat);
+  // No top rail on the camera-side (+Z) wall: it would cut across the broadcast view.
   addBox(arena, 0.06, 0.06, F.width, -HALF_L, F.wallHeight, 0, frameMat);
   addBox(arena, 0.06, 0.06, F.width, HALF_L, F.wallHeight, 0, frameMat);
 
@@ -225,8 +225,8 @@ function makePitchTexture(): THREE.CanvasTexture {
   g.fill();
 
   // Penalty areas.
-  const pw = R.penaltyAreaWidth;
-  const pd = R.penaltyAreaDepth;
+  const pw = F.penaltyArea.width;
+  const pd = F.penaltyArea.depth;
   g.strokeRect(X(-HALF_L), Z(-pw / 2), pd * ppm, pw * ppm);
   g.strokeRect(X(HALF_L - pd), Z(-pw / 2), pd * ppm, pw * ppm);
 

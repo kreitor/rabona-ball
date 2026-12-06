@@ -12,6 +12,7 @@ import { buildArena } from './arena';
 import { BroadcastCamera } from './camera';
 import { Hud } from './hud';
 import { InputManager } from './input';
+import { PauseMenu } from './pause';
 import { captureSnapshot, createSnapshot, MatchView } from './view';
 
 const R = CONFIG.render;
@@ -92,6 +93,27 @@ function loadMode(): GameMode {
   }
 }
 
+// ---------------------------------------------------------------- pause
+const pause = new PauseMenu({
+  resume,
+  restart: () => {
+    restartMatch(state);
+    for (const e of state.events) onEvent(e);
+    resume();
+  },
+});
+
+function resume(): void {
+  pause.hide();
+  input.suppressHeld(); // the key that confirmed "Continue" must not become a pass
+}
+
+// Pause when the player leaves the tab or window.
+window.addEventListener('blur', () => pause.show());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause.show();
+});
+
 let accumulator = 0;
 let actionWasDown = false;
 let lastTime = performance.now();
@@ -100,6 +122,14 @@ function frame(now: number): void {
   const frameDt = Math.min((now - lastTime) / 1000, 0.25);
   lastTime = now;
   accumulator += frameDt;
+
+  pause.pollGamepad();
+  if (pause.isOpen) {
+    // Frozen: show the latest state, no catch-up when play resumes.
+    accumulator = 0;
+    captureSnapshot(state, prev);
+    pause.update(state);
+  }
 
   let steps = 0;
   while (accumulator >= SIM_DT && steps < CONFIG.sim.maxStepsPerFrame) {

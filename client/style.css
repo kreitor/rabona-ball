@@ -74,6 +74,22 @@ body {
 
 /* ------------------------------------------------------------ top left: clock + scoreboard */
 
+/* Final attack (play past 00:00): the clock pulses. Not in the design. */
+.is-stoppage {
+  animation: hud-stoppage 0.8s ease-in-out infinite alternate;
+}
+@keyframes hud-stoppage {
+  to {
+    color: var(--power-c3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-stoppage {
+    animation: none;
+    color: var(--power-c3);
+  }
+}
+
 .hud-top-left {
   position: absolute;
   top: var(--hud-inset);
@@ -253,18 +269,222 @@ body {
   transform: translate(-50%, -50%) scale(1);
 }
 
-#help {
+/* Key hints: one line along the bottom edge, under the player panels, grouped by situation. */
+.hud-hints {
   position: absolute;
-  top: calc(var(--hud-inset) + var(--hud-box-height) + 16px);
-  left: var(--hud-inset);
-  right: var(--hud-inset);
-  font-size: 14px;
-  letter-spacing: var(--hud-tracking);
+  bottom: 2px; /* below the player panels' power-bar outline */
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  line-height: 16px;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
-  transition: opacity 0.6s;
 }
-#help.hidden {
-  opacity: 0;
+.hint-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+}
+.hint-group + .hint-group {
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+.hint-group b {
+  font-weight: inherit;
+  opacity: 0.6;
+}
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.hud-hints kbd {
+  min-width: 10px;
+  padding: 0 4px;
+  border: 1px solid var(--hud-ink);
+  background: var(--hud-panel);
+  color: var(--hud-paper);
+  font: inherit;
+  text-align: center;
+}
+/* Too narrow for one line: keyboard hints are hidden (the README lists the controls). */
+@media (max-width: 1140px) {
+  .hud-hints {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------ pause screen (Figma "PAUSE" frame) */
+
+.pause {
+  position: fixed;
+  inset: 0;
+  user-select: none;
+}
+.pause[hidden] {
+  display: none;
+}
+
+/* Blurs the game and the HUD behind it. */
+.pause-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.26);
+  -webkit-backdrop-filter: blur(20px); /* Safari; must come first or the minifier drops the standard one */
+  backdrop-filter: blur(20px);
+}
+
+.pause-score {
+  position: absolute;
+  top: 32px;
+  left: 50%;
+  width: 280px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pause-time {
+  height: 40px;
+  padding: 5px 9px 9px; /* design: 8 / 12 / 12 minus the 3px stroke */
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pause-scoreboard,
+.pause-team {
+  display: flex;
+  gap: 3px;
+}
+.pause-scoreboard {
+  width: 100%;
+}
+.pause-team {
+  flex: 1;
+}
+
+.pause-team-name {
+  flex: 1;
+  height: 33px;
+}
+
+.pause-digit {
+  width: 44px;
+  height: 33px;
+  font-size: 25px;
+  color: var(--hud-panel);
+}
+.pause-digit--away {
+  width: 45px;
+}
+
+.pause-panel {
+  position: absolute;
+  top: calc(50% + 0.5px);
+  left: 50%;
+  width: 280px;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pause-panel[hidden] {
+  display: none;
+}
+
+/* Menu items are dark; the selected one is the white box. */
+.pause-item {
+  width: 100%;
+  height: 44px;
+  padding: 0 9px;
+  gap: 16px;
+  justify-content: flex-start;
+  background: var(--hud-panel);
+  color: var(--hud-paper);
+  font-family: inherit;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.pause-item img {
+  display: block;
+  flex: none;
+}
+.pause-item.is-selected {
+  background: var(--hud-paper);
+  color: var(--hud-panel);
+}
+/* Icons ship in one colour (football black, the rest white); flip them when the box tone differs. */
+.pause-item:not(.is-selected) img[data-tone='black'],
+.pause-item.is-selected img[data-tone='white'] {
+  filter: invert(1);
+}
+.pause-item[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pause-item:focus-visible {
+  outline: 2px solid var(--hud-paper);
+  outline-offset: 2px;
+}
+
+.pause-divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--hud-panel);
+}
+
+.pause-stat {
+  height: 44px;
+  padding: 0 9px;
+  justify-content: space-between;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+.pause-stat b {
+  width: 56px;
+  font-weight: inherit;
+}
+.pause-stat b:last-child {
+  text-align: right;
+}
+
+.pause-label {
+  position: absolute;
+  bottom: 65px; /* design: top 546 in a 640 frame */
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+}
+
+.pause-icon {
+  position: relative;
+  width: 16px;
+  height: 16px;
+}
+.pause-icon i {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  width: 4.5px;
+  height: 16px;
+  background: var(--hud-paper);
+  border: 1px solid rgba(21, 18, 23, 0.93);
+}
+.pause-icon i:first-child {
+  left: 2px;
+}
+.pause-icon i:last-child {
+  left: 9.5px;
 }
 
 /* ------------------------------------------------------------ small screens */
@@ -282,8 +502,5 @@ body {
     top: calc(var(--hud-inset) + var(--hud-box-height) + 8px);
     left: var(--hud-inset);
     right: auto;
-  }
-  #help {
-    display: none;
   }
 }

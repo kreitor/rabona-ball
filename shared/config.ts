@@ -27,6 +27,11 @@ export const CONFIG = {
     wallRestitution: 0.55,
     /** Tangential velocity kept after hitting a wall (0..1). */
     wallFriction: 0.9,
+    /** Where keepers may handle the ball (also painted on the pitch). */
+    penaltyArea: {
+      depth: 4,
+      width: 10,
+    },
     goal: {
       width: 5,
       height: 2,
@@ -155,10 +160,31 @@ export const CONFIG = {
   keeper: {
     /** Distance the keeper stands off the goal line toward the ball. */
     lineOffset: 1.2,
-    /** Pressing W while defending sends the keeper at the ball for this long. */
-    rushTime: 1.2,
-    /** Keepers come out on their own for a loose or carried ball this close to them. */
+    /** Keepers come out on their own for a loose or opposition ball this close to their goal spot. */
     claimRange: 3.5,
+
+    // ---- handling (inside the keeper's own penalty area)
+    /** A keeper catches a ball within this gap of their body surface... */
+    catchReach: 0.6,
+    /** ...up to this height... */
+    catchHeight: 2.3,
+    /** ...if it is slower than this (faster shots are parried off the body). */
+    catchMaxSpeed: 24,
+    /** After parrying a shot too hard to hold, the keeper can't grab the rebound for this long. */
+    parryLockout: 0.6,
+    /** Where a held ball sits: in front of the chest. */
+    handsHeight: 1.1,
+    handsForward: 0.45,
+    /** The keeper must release the ball within this long, or it is kicked long automatically. */
+    holdLimit: 6,
+    /** AI keepers hold the ball this long before distributing. */
+    aiHoldTime: 1.2,
+    /** After releasing, the keeper can't handle again for this long. */
+    rehandleLockout: 1,
+    /** X: throw / roll to a teammate. Speed is chosen so the ball reaches them at about `arriveSpeed`. */
+    throw: { arriveSpeed: 3, minSpeed: 7, maxSpeed: 17, aimConeDeg: 70 },
+    /** D: kick it long into play. */
+    punt: { speed: 21, liftDeg: 32 },
   },
 
   /** 5v5 sandbox AI. Players not under human control generate their own PlayerInput. */
@@ -178,6 +204,8 @@ export const CONFIG = {
     shotCharge: 0.5,
     /** Human control switches to a teammate only if they are this much closer to the ball. */
     switchHysteresis: 2,
+    /** After a manual player change (Q), automatic switching waits this long. */
+    manualSwitchLockout: 1.2,
   },
 
   /**
@@ -197,6 +225,19 @@ export const CONFIG = {
     goalCelebrationTime: 2.0,
     /** Match length; the clock counts down and pauses during goal celebrations. */
     duration: 180,
+    /**
+     * Final attack: if a team gained control of the ball in the last `window` seconds and still has
+     * it when the clock hits 0, play goes on until the attack is defended (the other team touches
+     * the ball) or finished (a shot is resolved), up to `maxDuration` seconds.
+     */
+    finalAttack: {
+      window: 5,
+      maxDuration: 15,
+      /** After the attacking team shoots, the attack ends this long later (or when the ball dies). */
+      shotResolveTime: 2.5,
+      /** A shot is considered dead below this ball speed (m/s). */
+      deadBallSpeed: 0.5,
+    },
   },
 
   /** Team identity shown in the HUD. `home` attacks +X and is the local player's team. */
@@ -254,8 +295,6 @@ export const CONFIG = {
     lineColor: '#e9f2e9',
     lineWidth: 0.1,
     centreCircleRadius: 3,
-    penaltyAreaDepth: 4,
-    penaltyAreaWidth: 10,
     surroundColor: 0x1b2a1e,
     boardHeight: 1.0,
     boardColor: 0x1c2733,
@@ -284,7 +323,8 @@ export const CONFIG = {
      *   primary    X  attack: pass        defence: follow the opponent on the ball
      *   secondary  D  attack: high pass   defence: sliding tackle
      *   shoot      A  attack: shoot (hold to charge)
-     *   keeperRush W  defence: keeper rushes toward the ball
+     *   keeperRush W  defence: keeper rushes the ball while held
+     *   switchPlayer Q  defence: change to another teammate
      *   sprint     E  always
      */
     keys: {
@@ -292,14 +332,16 @@ export const CONFIG = {
       secondary: ['KeyD'],
       shoot: ['KeyA'],
       keeperRush: ['KeyW'],
+      switchPlayer: ['KeyQ'],
       sprint: ['KeyE'],
     },
-    /** Standard-mapping gamepad buttons: 0 A, 1 B, 2 X, 3 Y, 5 RB, 7 RT. */
+    /** Standard-mapping gamepad buttons: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 7 RT. */
     gamepad: {
       primary: [0],
       secondary: [3],
       shoot: [1],
       keeperRush: [2],
+      switchPlayer: [4],
       sprint: [5, 7],
     },
   },
