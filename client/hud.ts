@@ -4,14 +4,17 @@ import {
   holdRemaining,
   humanPlayer,
   isHolding,
-  type GameMode,
+  playContinuesPastTime,
   type MatchEvent,
   type MatchState,
   type PlayerState,
   type Team,
 } from '../shared';
+import redCard from './images/card-red.png';
+import yellowCard from './images/card-yellow.png';
 
 const TEAMS: readonly Team[] = ['home', 'away'];
+const CARD_IMAGES = { yellow: yellowCard, red: redCard };
 
 function all<T extends HTMLElement = HTMLElement>(selector: string): T[] {
   return Array.from(document.querySelectorAll<T>(selector));
@@ -29,8 +32,8 @@ export function formatClock(seconds: number): string {
 }
 
 /**
- * DOM overlay matching the Figma "GAME" frame (and the scoreboard on the "PAUSE" frame). Reads sim state each frame and
- * only writes to the DOM when a displayed value changes.
+ * DOM overlay matching the Figma "GAME" frame (and the scoreboard on the "PAUSE" frame). Reads sim
+ * state each frame and only writes to the DOM when a displayed value changes.
  */
 export class Hud {
   /** The clock and score appear twice: in the HUD and on the pause screen. */
@@ -39,29 +42,45 @@ export class Hud {
     home: all('[data-bind="score-home"]'),
     away: all('[data-bind="score-away"]'),
   };
+  private readonly addedTime = el('#added-time');
+  private readonly redCards: Record<Team, HTMLElement> = {
+    home: el('[data-red-cards="home"]'),
+    away: el('[data-red-cards="away"]'),
+  };
   private readonly powerFills = Array.from(
     el('#power-home').querySelectorAll<HTMLElement>('.hud-power-fill'),
   );
   private readonly banner = el('#banner');
-  private readonly last = { clock: '', home: -1, away: -1, charge: -1, who: '', stoppage: false };
+  private readonly ref = {
+    root: el('#ref-zone'),
+    card: el('#ref-zone .hud-ref-card'),
+    image: el<HTMLImageElement>('#ref-zone .hud-ref-img'),
+    number: el('#ref-zone .hud-ref-number'),
+    name: el('#ref-zone .hud-ref-name'),
+    /** Sim time after which the decision is taken down (null: not showing). */
+    until: null as number | null,
+    token: 0,
+  };
+  private readonly last = {
+    clock: '',
+    home: -1,
+    away: -1,
+    charge: -1,
+    who: '',
+    added: false,
+    reds: { home: -1, away: -1 } as Record<Team, number>,
+  };
   private readonly homeNumber = el('.hud-player[data-team="home"] .hud-player-number');
   private readonly homeName = el('.hud-player[data-team="home"] .hud-player-name');
   /** Resolves the display name of a player (from their model's player.json). */
   nameOf: ((state: MatchState, p: PlayerState) => Promise<string> | null) | null = null;
-  private readonly modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.hud-mode-option'));
 
-  constructor(onModeChange: (mode: GameMode) => void) {
-    for (const button of this.modeButtons) {
-      button.addEventListener('click', () => {
-        onModeChange(button.dataset.mode as GameMode);
-        button.blur(); // keep keyboard input going to the game
-      });
-    }
-
+  constructor() {
+    for (const src of Object.values(CARD_IMAGES)) new Image().src = src; // no flash on the first foul
     for (const team of TEAMS) {
       const cfg = CONFIG.teams[team];
       for (const name of all(`.hud-team-name[data-team="${team}"]`)) {
-        name.textContent = cfg.abbr;
+        (name.querySelector('.hud-team-abbr') ?? name).textContent = cfg.abbr;
         name.style.setProperty('--team-color', cfg.color);
       }
 
@@ -71,8 +90,11 @@ export class Hud {
     }
   }
 
-  onEvent(e: MatchEvent): void {
+  onEvent(e: MatchEvent, state: MatchState): void {
     switch (e.type) {
+      case 'foul':
+        if (e.stopped) this.showDecision(e, state);
+        break;
       case 'goal':
         this.showBanner('GOAL!');
         break;
@@ -81,6 +103,7 @@ export class Hud {
         break;
       case 'kickoff':
         this.banner.classList.remove('show');
+        this.hideDecision();
         break;
     }
   }
@@ -91,11 +114,11 @@ export class Hud {
       this.last.clock = clock;
       for (const c of this.clocks) c.textContent = clock;
     }
-    // Final attack: 00:00 but play goes on until the attack is defended or finished.
-    const stoppage = state.finalAttack !== null;
-    if (stoppage !== this.last.stoppage) {
-      this.last.stoppage = stoppage;
-      for (const c of this.clocks) c.classList.toggle('is-stoppage', stoppage);
+    // "+1": play goes on past 00:00 for a late attack (shown from the last second).
+    const added = playContinuesPastTime(state);
+    if (added !== this.last.added) {
+      this.last.added = added;
+      this.addedTime.hidden = !added;
     }
 
     for (const team of TEAMS) {
@@ -103,7 +126,17 @@ export class Hud {
         this.last[team] = state.score[team];
         for (const s of this.scores[team]) s.textContent = String(state.score[team]);
       }
+      // One red marker per player sent off.
+      const reds = state.players.filter((p) => p.team === team && p.sentOff).length;
+      if (reds !== this.last.reds[team]) {
+        this.last.reds[team] = reds;
+        this.redCards[team].replaceChildren(
+          ...Array.from({ length: reds }, () => document.createElement('i')),
+        );
+      }
     }
+
+    if (this.ref.until !== null && state.time > this.ref.until) this.hideDecision();
 
     // Charge fills the four segments one after another.
     const human = humanPlayer(state);
@@ -132,12 +165,35 @@ export class Hud {
     }
   }
 
-  setMode(mode: GameMode): void {
-    for (const button of this.modeButtons) {
-      button.setAttribute('aria-checked', String(button.dataset.mode === mode));
-    }
+  /** A new match: forget everything shown for the old one. */
+  reset(): void {
     this.banner.classList.remove('show');
+    this.hideDecision();
     this.last.who = '';
+  }
+
+  /**
+   * The referee's decision in the ref zone: the card shown (a second yellow shows the red), and the
+   * offender's number and name. A foul without a card shows just the offender. Stays up through
+   * the stoppage and a moment of the free kick.
+   */
+  private showDecision(e: Extract<MatchEvent, { type: 'foul' }>, state: MatchState): void {
+    const offender = state.players[e.player];
+    const token = ++this.ref.token;
+    this.ref.card.hidden = e.card === null;
+    if (e.card) this.ref.image.src = CARD_IMAGES[e.card];
+    this.ref.number.textContent = String(offender.number);
+    this.ref.name.textContent = CONFIG.teams[offender.team].abbr; // until the model's name loads
+    this.nameOf?.(state, offender)?.then((name) => {
+      if (this.ref.token === token) this.ref.name.textContent = name;
+    });
+    this.ref.root.hidden = false;
+    this.ref.until = state.time + CONFIG.foul.stopTime + CONFIG.render.refZoneLinger;
+  }
+
+  private hideDecision(): void {
+    this.ref.root.hidden = true;
+    this.ref.until = null;
   }
 
   private showBanner(text: string): void {

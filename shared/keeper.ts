@@ -24,7 +24,8 @@ export function isHolding(state: MatchState, p: PlayerState): boolean {
  * and not too fast (harder shots are parried by the body collision instead).
  */
 export function canCatch(state: MatchState, p: PlayerState): boolean {
-  if (p.role !== 'keeper' || p.controlLockout > 0 || state.keeperHold) return false;
+  if (p.role !== 'keeper' || p.sentOff || p.fallTimer > 0 || p.controlLockout > 0 || state.keeperHold)
+    return false;
   const { pos, vel } = state.ball;
   if (!inOwnPenaltyArea(p.team, pos) || pos.y > KP.catchHeight) return false;
   const gap = Math.hypot(pos.x - p.pos.x, pos.z - p.pos.z) - P.radius - B.radius;
@@ -119,7 +120,7 @@ function throwTo(state: MatchState, keeper: PlayerState, aim: { x: number; z: nu
   let target: PlayerState | null = null;
   let best = Infinity;
   for (const q of state.players) {
-    if (q === keeper || q.team !== keeper.team) continue;
+    if (q === keeper || q.team !== keeper.team || q.sentOff) continue;
     const dx = q.pos.x - keeper.pos.x;
     const dz = q.pos.z - keeper.pos.z;
     const d = Math.hypot(dx, dz);

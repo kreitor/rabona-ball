@@ -32,13 +32,36 @@ Gamepad buttons are mapped in `CONFIG.input.gamepad`. The ball is gently "magnet
 player controlling it: you gain control by picking up a nearby slow ball, intercepting a pass or
 shot, or winning a sliding tackle. A controlled ball can only be won back with a tackle.
 
+Passes and high passes go exactly where the arrows point (straight ahead with no arrows). Shots
+always go at the goal you attack: the arrows choose the spot (pointing at the goal follows that
+line; up/down picks that side), and a full-power shot can stray just wide of a post
+(`CONFIG.kick.shot`).
+
 ## Final whistle
 
 When the clock hits 00:00, full time is called straight away, unless a team won the ball in the
-last 5 seconds and still has it. Then play goes on (the clock pulses) until that attack is
+last 5 seconds and still has it. Then play goes on (a **+1** box appears under the clock from the
+last second) until that attack is
 **defended** (the other team touches the ball) or **finished** (a shot goes in or is resolved),
 for at most 15 seconds. A goal from the final attack counts and the match ends without a kickoff.
 Tunable in `CONFIG.match.finalAttack`.
+
+## Fouls and cards
+
+A slide that hits an opponent before it has played the ball is a foul (`shared/foul.ts`, tuning in
+`CONFIG.foul`). Severity is the closing speed × a direction factor (behind 1.6, side 1.2, front 1.0).
+
+- Light contact: the player stumbles and loses pace. No card.
+- Harder contact knocks the player down. The harder the hit, the longer they stay down, and they lose the ball.
+- **Yellow:** a foul that knocks a player down, with severity ≥ `yellowSeverity`. A second yellow is a red.
+- **Red:** a foul on a player who is off the ball, or excessive force (≥ `redSeverity`) from a slide that wasn't aimed at the ball. The player is sent off for the rest of the match (a red marker on the team's scoreboard box).
+
+A foul that knocks a player down or earns a card stops play with a whistle. The decision (card
+and offender) shows in the ref zone, top right. After `CONFIG.foul.stopTime` the fouled team
+restarts with a free kick from the spot, opponents 3 m back. Light contact plays on.
+
+AI defenders don't dive in at every chance: in range they decide to slide only now and then, and
+wait `CONFIG.ai.slideCooldown` seconds between slides.
 
 ## Keepers
 
@@ -46,11 +69,13 @@ Inside their own penalty area keepers catch the ball in their hands (shots too h
 parried). You take over your keeper while they hold it: **X** throws it to a teammate, **D** kicks
 it long. After 6 seconds it is kicked long automatically; the power bar shows the time left.
 
-## Modes
+## Main menu and modes
 
-The switch in the top-right corner picks **Solo** (one player and a ball) or the **5v5** sandbox
-(keeper + 4 outfield a side, everyone you aren't controlling run by a simple AI; your control
-follows the ball to the nearest home outfielder).
+The game opens on the main menu (arrows / D-pad, Enter / X / gamepad A; Esc / B goes back).
+**QUICK GAME** starts a match; **SETTINGS** picks the mode: **5v5** (keeper + 4 outfield a side,
+everyone you aren't controlling run by a simple AI; your control follows the ball to the nearest
+home outfielder) or **Solo** (one player and a ball, for practice). ONLINE and CUSTOMIZE are not
+available yet. **QUIT TO MAIN MENU** on the pause screen comes back here.
 
 ## CI and demo deploys
 

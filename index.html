@@ -10,39 +10,39 @@
     <canvas id="game"></canvas>
     <div id="hud">
       <div class="hud-top-left">
-        <div class="hud-box hud-box--dark hud-time" id="clock" data-bind="clock">00:00</div>
+        <div class="hud-clock">
+          <div class="hud-box hud-box--dark hud-time" id="clock" data-bind="clock">00:00</div>
+          <!-- Play goes on past 00:00 (a late attack): shown from the last second. -->
+          <div class="hud-box hud-added-time" id="added-time" hidden>+1</div>
+        </div>
         <div class="hud-scoreboard">
           <div class="hud-team">
-            <div class="hud-box hud-team-name" data-team="home"></div>
+            <div class="hud-box hud-team-name" data-team="home">
+              <span class="hud-team-abbr"></span>
+              <span class="hud-red-cards" data-red-cards="home"></span>
+            </div>
             <div class="hud-box hud-score" id="score-home" data-bind="score-home">0</div>
           </div>
           <div class="hud-team">
             <div class="hud-box hud-score" id="score-away" data-bind="score-away">0</div>
-            <div class="hud-box hud-team-name" data-team="away"></div>
+            <div class="hud-box hud-team-name" data-team="away">
+              <span class="hud-team-abbr"></span>
+              <span class="hud-red-cards" data-red-cards="away"></span>
+            </div>
           </div>
         </div>
       </div>
 
-      <div class="hud-top-right">
-        <div class="hud-mode" role="radiogroup" aria-label="Game mode">
-          <button
-            type="button"
-            class="hud-box hud-mode-option"
-            data-mode="solo"
-            role="radio"
-            aria-checked="true"
-          >
-            Solo
-          </button>
-          <button
-            type="button"
-            class="hud-box hud-mode-option"
-            data-mode="5v5"
-            role="radio"
-            aria-checked="false"
-          >
-            5v5
-          </button>
+      <!-- Ref zone: the referee's decision after a foul (Figma "Ref Zone"). -->
+      <div class="hud-ref" id="ref-zone" hidden>
+        <div class="hud-ref-card">
+          <div class="hud-ref-image">
+            <img class="hud-ref-img" src="/client/images/card-yellow.png" width="148" height="130" alt="" />
+          </div>
+        </div>
+        <div class="hud-box hud-box--dark hud-ref-player">
+          <span class="hud-ref-number"></span>
+          <span class="hud-ref-name"></span>
         </div>
       </div>
 
@@ -129,15 +129,7 @@
           <span>MATCH STATS</span>
         </button>
         <div class="pause-divider" role="separator"></div>
-        <!-- There is no main menu yet, so this item is disabled. -->
-        <button
-          type="button"
-          class="hud-box pause-item"
-          role="menuitem"
-          data-action="quit"
-          aria-disabled="true"
-          title="Main menu coming soon"
-        >
+        <button type="button" class="hud-box pause-item" role="menuitem" data-action="quit">
           <img src="/client/icons/logout-box-line.svg" width="24" height="24" alt="" data-tone="white" />
           <span>QUIT TO MAIN MENU</span>
         </button>
@@ -157,6 +149,12 @@
         <div class="hud-box hud-box--dark pause-stat">
           <b data-stat="home.tackles"></b><span>TACKLES</span><b data-stat="away.tackles"></b>
         </div>
+        <div class="hud-box hud-box--dark pause-stat">
+          <b data-stat="home.fouls"></b><span>FOULS</span><b data-stat="away.fouls"></b>
+        </div>
+        <div class="hud-box hud-box--dark pause-stat">
+          <b data-stat="home.cards"></b><span>CARDS</span><b data-stat="away.cards"></b>
+        </div>
         <div class="pause-divider" role="separator"></div>
         <button type="button" class="hud-box pause-item" role="menuitem" data-action="back">
           <img src="/client/icons/football-fill.svg" width="24" height="24" alt="" data-tone="black" />
@@ -170,5 +168,68 @@
     </div>
 
     <script type="module" src="/client/main.ts"></script>
+    <!-- Main menu (Figma "MAIN MENU" frame). -->
+    <div id="main-menu" class="main-menu">
+      <img class="main-menu-bg" src="/client/images/menu-bg.png" alt="" />
+      <div class="main-menu-backdrop"></div>
+      <img
+        class="main-menu-logo"
+        src="/client/images/rabona-logo.svg"
+        width="267.624"
+        height="60.3636"
+        alt="Rabona"
+      />
+
+      <div class="main-menu-panel" data-view="home" role="menu" aria-label="Main menu">
+        <button type="button" class="hud-box main-menu-item" role="menuitem" data-action="play">
+          <img src="/client/icons/menu-football-fill.svg" width="40" height="40" alt="" />
+          <span class="main-menu-title">QUICK GAME</span>
+        </button>
+        <button
+          type="button"
+          class="hud-box main-menu-item"
+          role="menuitem"
+          data-action="online"
+          aria-disabled="true"
+        >
+          <img src="/client/icons/global-fill.svg" width="40" height="40" alt="" />
+          <span class="main-menu-title"
+            ><span class="main-menu-dim">ONLINE</span><span>(Coming soon)</span></span
+          >
+        </button>
+        <!-- No design for this screen yet. -->
+        <button
+          type="button"
+          class="hud-box main-menu-item"
+          role="menuitem"
+          data-action="customize"
+          aria-disabled="true"
+          title="Coming soon"
+        >
+          <img src="/client/icons/brush-2-fill.svg" width="40" height="40" alt="" />
+          <span class="main-menu-title">CUSTOMIZE</span>
+        </button>
+        <button type="button" class="hud-box main-menu-item" role="menuitem" data-action="settings">
+          <img src="/client/icons/settings-2-fill.svg" width="40" height="40" alt="" />
+          <span class="main-menu-title">Settings</span>
+        </button>
+      </div>
+
+      <!-- Settings: not in the design yet; built from the menu's items. -->
+      <div class="main-menu-panel" data-view="settings" role="menu" aria-label="Settings" hidden>
+        <button type="button" class="hud-box main-menu-item" role="menuitem" data-action="mode">
+          <img src="/client/icons/menu-football-fill.svg" width="40" height="40" alt="" />
+          <span class="main-menu-title"
+            ><span class="main-menu-dim">MODE</span><span data-bind="mode-label">5V5</span></span
+          >
+        </button>
+        <button type="button" class="hud-box main-menu-item" role="menuitem" data-action="back">
+          <img src="/client/icons/settings-2-fill.svg" width="40" height="40" alt="" />
+          <span class="main-menu-title">BACK</span>
+        </button>
+      </div>
+
+      <p class="main-menu-footer">tryrabona.com</p>
+    </div>
   </body>
 </html>

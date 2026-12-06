@@ -1,8 +1,12 @@
-import { CONFIG, type MatchState, type Team } from '../shared';
+import { CONFIG, type MatchState, type Team, type TeamStats } from '../shared';
 
 export interface PauseActions {
   resume(): void;
   restart(): void;
+  /** QUIT TO MAIN MENU. */
+  quit(): void;
+  /** Whether the pause screen may open now (not over the main menu). */
+  canOpen(): boolean;
 }
 
 type View = 'menu' | 'stats';
@@ -42,7 +46,7 @@ export class PauseMenu {
   }
 
   show(): void {
-    if (this.open) return;
+    if (this.open || !this.actions.canOpen()) return;
     this.open = true;
     this.root.hidden = false;
     this.setView('menu');
@@ -83,7 +87,11 @@ export class PauseMenu {
     if (!this.open || this.view !== 'stats') return;
     const total = state.stats.home.possession + state.stats.away.possession;
     for (const cell of this.statCells) {
-      const [team, key] = cell.dataset.stat!.split('.') as [Team, keyof MatchState['stats'][Team]];
+      const [team, key] = cell.dataset.stat!.split('.') as [Team, keyof TeamStats | 'cards'];
+      if (key === 'cards') {
+        renderCards(cell, state.stats[team]);
+        continue;
+      }
       const value = state.stats[team][key];
       cell.textContent =
         key === 'possession' ? (total > 0 ? `${Math.round((value / total) * 100)}%` : '–') : String(value);
@@ -91,6 +99,7 @@ export class PauseMenu {
   }
 
   private onKey(e: KeyboardEvent): void {
+    if (!this.open && !this.actions.canOpen()) return;
     if (PAUSE_KEYS.includes(e.code)) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -124,6 +133,9 @@ export class PauseMenu {
         break;
       case 'restart':
         this.actions.restart();
+        break;
+      case 'quit':
+        this.actions.quit();
         break;
       case 'stats':
         this.setView('stats');
@@ -162,4 +174,21 @@ export class PauseMenu {
     this.selected = index;
     items.forEach((item, i) => item.classList.toggle('is-selected', i === index));
   }
+}
+
+/** "▮ 1 ▮ 0": yellow and red card counts, each after a card chip. Rebuilt only when they change. */
+function renderCards(cell: HTMLElement, stats: TeamStats): void {
+  const key = `${stats.yellowCards}/${stats.redCards}`;
+  if (cell.dataset.shown === key) return;
+  cell.dataset.shown = key;
+  const parts: (Node | string)[] = [];
+  for (const [colour, n] of [
+    ['yellow', stats.yellowCards],
+    ['red', stats.redCards],
+  ] as const) {
+    const chip = document.createElement('span');
+    chip.className = `hud-card hud-card--${colour}`;
+    parts.push(chip, String(n));
+  }
+  cell.replaceChildren(...parts);
 }

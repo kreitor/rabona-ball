@@ -3,9 +3,18 @@ import { goalSide, stepBall } from './ball';
 import { collideSphereCapsule } from './collide';
 import { CONFIG } from './config';
 import { giveControl, onBodyContact, updateBallControl } from './control';
+import { detectFouls, parkOffPitch } from './foul';
 import { isHolding, pinBall, stepKeeperHold } from './keeper';
-import { vec3 } from './math';
-import { createPlayer, isSliding, playContext, resetPlayer, stepPlayer, type PlayerSpec } from './player';
+import { clamp, vec3 } from './math';
+import {
+  createPlayer,
+  isDown,
+  isSliding,
+  playContext,
+  resetPlayer,
+  stepPlayer,
+  type PlayerSpec,
+} from './player';
 import {
   BUTTONS,
   NO_INPUT,
@@ -19,6 +28,7 @@ import {
 
 const P = CONFIG.player;
 const B = CONFIG.ball;
+const F = CONFIG.field;
 
 /**
  * Deterministic, renderer-free match simulation.
@@ -43,6 +53,7 @@ export function createMatch(mode: GameMode = 'solo'): MatchState {
     controlGainedAt: 0,
     finalAttack: null,
     keeperHold: null,
+    freeKick: null,
     ball: { pos: vec3(), vel: vec3() },
     players: buildSquads(mode).map(createPlayer),
     controlled: 0,
@@ -56,7 +67,7 @@ export function createMatch(mode: GameMode = 'solo'): MatchState {
 }
 
 function emptyStats(): TeamStats {
-  return { possession: 0, shots: 0, passes: 0, tackles: 0 };
+  return { possession: 0, shots: 0, passes: 0, tackles: 0, fouls: 0, yellowCards: 0, redCards: 0 };
 }
 
 function buildSquads(mode: GameMode): PlayerSpec[] {
@@ -83,7 +94,9 @@ function buildSquads(mode: GameMode): PlayerSpec[] {
 
 /** The home player who takes kickoffs (and starts under human control). */
 function kickoffTaker(state: MatchState): number {
-  return state.mode === 'solo' ? 0 : CONFIG.formation.length - 1;
+  if (state.mode === 'solo') return 0;
+  const taker = state.players[CONFIG.formation.length - 1];
+  return taker.sentOff ? nearestOutfielder(state, 'home').id : taker.id;
 }
 
 export function resetKickoff(state: MatchState): void {
@@ -93,7 +106,10 @@ export function resetKickoff(state: MatchState): void {
   ball.pos.z = 0;
   ball.vel.x = ball.vel.y = ball.vel.z = 0;
 
-  for (const p of state.players) resetPlayer(p);
+  for (const p of state.players) {
+    resetPlayer(p);
+    if (p.sentOff) parkOffPitch(p);
+  }
   state.controlled = kickoffTaker(state);
   state.switchLockout = 0;
   state.ballOwner = -1;
@@ -101,6 +117,7 @@ export function resetKickoff(state: MatchState): void {
   state.controlTeam = null;
   state.finalAttack = null;
   state.keeperHold = null;
+  state.freeKick = null;
   state.phase = 'play';
   state.phaseTimer = 0;
   state.events.push({ type: 'kickoff' });
@@ -114,6 +131,10 @@ export function restartMatch(state: MatchState): void {
   state.stats.home = emptyStats();
   state.stats.away = emptyStats();
   state.clock = CONFIG.match.duration;
+  for (const p of state.players) {
+    p.yellowCards = 0;
+    p.sentOff = false;
+  }
   resetKickoff(state);
 }
 
@@ -131,7 +152,8 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
   events.length = 0;
   state.tick++;
   state.time += dt;
-  const frozen = state.phase === 'fulltime'; // the ball settles, players stop
+  // Full time: the ball settles, players stop. Foul stoppage: everything waits for the free kick.
+  const frozen = state.phase === 'fulltime' || state.phase === 'foul';
   state.switchLockout = Math.max(0, state.switchLockout - dt);
 
   // ---- defending controls that act on the team: Q (change player) and W (keeper rush, while held)
@@ -142,6 +164,7 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
 
   // ---- players (human input or AI)
   for (const p of players) {
+    if (p.sentOff) continue;
     const cmd = frozen ? NO_INPUT : p.id === state.controlled ? input : aiInput(state, p);
     if (isHolding(state, p)) {
       // Ball in the keeper's hands: X throws, D kicks long (or automatically after the limit).
@@ -150,13 +173,23 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
       for (const b of BUTTONS) p.prevButtons[b] = cmd[b];
       continue;
     }
-    const result = stepPlayer(p, ball, cmd, playContext(state.possession, p.team), dt, events);
+    const context = playContext(state.possession, p.team);
+    const result = stepPlayer(p, ball, cmd, context, dt, events, state.ballOwner === p.id);
+    if (p.id !== state.controlled && events.some((e) => e.type === 'slide' && e.player === p.id)) {
+      p.slideCooldown = Math.max(p.slideCooldown, CONFIG.ai.slideCooldown); // AI tackle balance
+    }
     if (result.kicked) {
       if (state.ballOwner === p.id) state.ballOwner = -1;
       state.possession = p.team;
     }
     if (result.tackled) giveControl(state, p, 'tackle', events);
   }
+  if (state.phase === 'play') {
+    detectFouls(state, events);
+    const stop = events.find((e) => e.type === 'foul' && e.stopped);
+    if (stop?.type === 'foul') stopForFoul(state, players[stop.victim]);
+  }
+  if (players[state.controlled].sentOff) handOver(state, nearestOutfielder(state, human.team), input);
   separatePlayers(players);
   const holder = state.keeperHold ? players[state.keeperHold.player] : null;
   if (holder) pinBall(state, holder);
@@ -165,11 +198,11 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
       const s = state.stats[players[e.player].team];
       if (e.kind === 'shot') s.shots++;
       else s.passes++;
-    } else if (e.type === 'tackle') state.stats[e.team].tackles++;
+    } else if (e.type === 'tackle') state.stats[e.team].tackles++; // fouls are counted where they happen
   }
 
-  // ---- ball (skipped while it is in a keeper's hands)
-  if (!holder) stepFreeBall(state, dt);
+  // ---- ball (skipped while it is in a keeper's hands, and dead during a foul stoppage)
+  if (!holder && state.phase !== 'foul') stepFreeBall(state, dt);
 
   // ---- match flow
   if (state.phase === 'play') {
@@ -187,6 +220,9 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
     } else if (state.clock === 0) {
       updateFinalWhistle(state, dt);
     }
+  } else if (state.phase === 'foul') {
+    state.phaseTimer -= dt;
+    if (state.phaseTimer <= 0) takeFreeKick(state);
   } else if (state.phase === 'goal') {
     state.phaseTimer -= dt;
     if (state.phaseTimer <= 0) {
@@ -210,10 +246,11 @@ function stepFreeBall(state: MatchState, dt: number): void {
 
   // Ball vs bodies (vertical capsules). A sliding player is on the ground: just a low sphere.
   for (const p of players) {
+    if (p.sentOff) continue;
     capA.x = capB.x = p.pos.x;
     capA.z = capB.z = p.pos.z;
     capA.y = P.radius;
-    capB.y = isSliding(p) ? P.radius : P.height - P.radius;
+    capB.y = isSliding(p) || isDown(p) ? P.radius : P.height - P.radius;
     const hit = collideSphereCapsule(
       ball.pos,
       ball.vel,
@@ -239,8 +276,7 @@ function updateFinalWhistle(state: MatchState, dt: number): void {
 
   if (!attack) {
     const team = state.controlTeam;
-    const recent = team !== null && state.controlGainedAt <= FA.window;
-    if (!recent || state.possession !== team) return blowFullTime(state);
+    if (team === null || !lateBallWin(state)) return blowFullTime(state);
     state.finalAttack = { team, elapsed: 0, shotAt: -1 };
     state.events.push({ type: 'finalAttack', team });
     return;
@@ -262,6 +298,24 @@ function updateFinalWhistle(state: MatchState, dt: number): void {
   if (defended || shotOver || attack.elapsed >= FA.maxDuration) blowFullTime(state);
 }
 
+/** A team won the ball in the last seconds and still has it: the whistle will wait for their attack. */
+function lateBallWin(state: MatchState): boolean {
+  const team = state.controlTeam;
+  return (
+    team !== null && state.controlGainedAt <= CONFIG.match.finalAttack.window && state.possession === team
+  );
+}
+
+/**
+ * Show "+1" on the clock: play is going on past 00:00 (final attack), or will, because with a second
+ * to go a team has just won the ball.
+ */
+export function playContinuesPastTime(state: MatchState): boolean {
+  if (state.finalAttack) return true;
+  if (state.phase === 'goal' || state.phase === 'fulltime') return false;
+  return state.clock > 0 && state.clock <= 1 && lateBallWin(state);
+}
+
 function blowFullTime(state: MatchState): void {
   state.phase = 'fulltime';
   state.finalAttack = null;
@@ -269,12 +323,87 @@ function blowFullTime(state: MatchState): void {
   state.events.push({ type: 'fulltime' });
 }
 
+/** Whistle: freeze play, then the fouled player's team restarts from where it happened. */
+function stopForFoul(state: MatchState, victim: PlayerState): void {
+  const margin = 1;
+  state.phase = 'foul';
+  state.phaseTimer = CONFIG.foul.stopTime;
+  state.freeKick = {
+    team: victim.team,
+    x: clamp(victim.pos.x, -F.length / 2 + margin, F.length / 2 - margin),
+    z: clamp(victim.pos.z, -F.width / 2 + margin, F.width / 2 - margin),
+  };
+  state.ballOwner = -1;
+}
+
+/**
+ * Free kick: everyone is back on their feet, the ball is dead on the spot with the fouled team's
+ * nearest outfielder on it (facing the goal they attack), and opponents stand back.
+ */
+function takeFreeKick(state: MatchState): void {
+  const fk = state.freeKick!;
+  const { ball, players } = state;
+  state.freeKick = null;
+  state.phase = 'play';
+  state.phaseTimer = 0;
+  state.keeperHold = null;
+  state.ballOwner = -1;
+  for (const p of players) {
+    p.slideTimer = p.slideRecover = p.fallTimer = 0;
+    p.pendingKick = null;
+    p.shootHeld = false;
+    p.shootHeldTime = 0;
+    p.keeperRushing = false;
+  }
+  ball.pos.x = fk.x;
+  ball.pos.y = B.radius;
+  ball.pos.z = fk.z;
+  ball.vel.x = ball.vel.y = ball.vel.z = 0;
+
+  let taker: PlayerState | null = null;
+  const d = (q: PlayerState) => Math.hypot(q.pos.x - fk.x, q.pos.z - fk.z);
+  for (const q of players) {
+    if (q.team !== fk.team || q.sentOff || q.role !== 'outfield') continue;
+    if (!taker || d(q) < d(taker)) taker = q;
+  }
+  taker ??= players.find((q) => q.team === fk.team && !q.sentOff) ?? null;
+
+  const sign = fk.team === 'home' ? 1 : -1;
+  if (taker) {
+    const back = P.radius + B.radius + CONFIG.control.dribbleGap;
+    taker.pos.x = fk.x - sign * back;
+    taker.pos.z = fk.z;
+    taker.vel.x = taker.vel.z = 0;
+    taker.facing = sign > 0 ? 0 : Math.PI;
+  }
+  const minDist = CONFIG.foul.freeKickDistance;
+  for (const q of players) {
+    if (q.team === fk.team || q.sentOff) continue;
+    const dx = q.pos.x - fk.x;
+    const dz = q.pos.z - fk.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist >= minDist) continue;
+    // Step back toward their own goal if standing right on the spot.
+    const nx = dist > 1e-3 ? dx / dist : sign;
+    const nz = dist > 1e-3 ? dz / dist : 0;
+    q.pos.x = clamp(fk.x + nx * minDist, -F.length / 2 + P.radius, F.length / 2 - P.radius);
+    q.pos.z = clamp(fk.z + nz * minDist, -F.width / 2 + P.radius, F.width / 2 - P.radius);
+    q.vel.x = q.vel.z = 0;
+  }
+  if (taker) {
+    giveControl(state, taker, 'freeKick', state.events);
+    state.events.push({ type: 'freeKick', team: fk.team, player: taker.id });
+  } else {
+    state.possession = fk.team;
+  }
+}
+
 /**
  * Keeper rush (W): the keeper chases the ball only while the key is held and the opponent has
  * the ball. As soon as either stops, the keeper's AI takes them back to goal.
  */
 function updateKeeperRush(state: MatchState, team: Team, rush: boolean): void {
-  const keeper = state.players.find((p) => p.team === team && p.role === 'keeper');
+  const keeper = state.players.find((p) => p.team === team && p.role === 'keeper' && !p.sentOff);
   if (!keeper) return; // solo mode has no keeper
   if (rush && !keeper.keeperRushing) state.events.push({ type: 'keeperRush', team });
   keeper.keeperRushing = rush;
@@ -284,7 +413,9 @@ function updateKeeperRush(state: MatchState, team: Team, rush: boolean): void {
 function separatePlayers(players: PlayerState[]): void {
   const min = 2 * P.radius;
   for (let i = 0; i < players.length; i++) {
+    if (players[i].sentOff) continue;
     for (let j = i + 1; j < players.length; j++) {
+      if (players[j].sentOff) continue;
       const a = players[i].pos;
       const b = players[j].pos;
       const dx = b.x - a.x;
@@ -321,7 +452,8 @@ function autoSwitch(state: MatchState, input: PlayerInput): void {
   }
   // Ball released: back to the outfield straight away.
   if (current.role === 'keeper') {
-    handOver(state, nearestOutfielder(state, current.team), input);
+    const next = nearestOutfielder(state, current.team);
+    if (next !== current) handOver(state, next, input);
     return;
   }
 
@@ -335,6 +467,7 @@ function autoSwitch(state: MatchState, input: PlayerInput): void {
     if (
       q.team === current.team &&
       q.role === 'outfield' &&
+      !q.sentOff &&
       distToBall(state, q) < distToBall(state, nearest)
     ) {
       nearest = q;
@@ -345,13 +478,14 @@ function autoSwitch(state: MatchState, input: PlayerInput): void {
   }
 }
 
+/** The team's outfielder nearest the ball (the keeper if every outfielder has been sent off). */
 function nearestOutfielder(state: MatchState, team: Team): PlayerState {
   let best: PlayerState | null = null;
   for (const q of state.players) {
-    if (q.team !== team || q.role !== 'outfield') continue;
+    if (q.team !== team || q.role !== 'outfield' || q.sentOff) continue;
     if (!best || distToBall(state, q) < distToBall(state, best)) best = q;
   }
-  return best!;
+  return best ?? state.players.find((q) => q.team === team && !q.sentOff) ?? state.players[state.controlled];
 }
 
 /** Q while defending: change to the teammate nearest the ball (other than the current one). */
@@ -360,7 +494,7 @@ function manualSwitch(state: MatchState, input: PlayerInput): void {
   const current = state.players[state.controlled];
   let best: PlayerState | null = null;
   for (const q of state.players) {
-    if (q === current || q.team !== current.team || q.role !== 'outfield') continue;
+    if (q === current || q.team !== current.team || q.role !== 'outfield' || q.sentOff) continue;
     if (!best || distToBall(state, q) < distToBall(state, best)) best = q;
   }
   if (!best) return;

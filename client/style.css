@@ -74,29 +74,29 @@ body {
 
 /* ------------------------------------------------------------ top left: clock + scoreboard */
 
-/* Final attack (play past 00:00): the clock pulses. Not in the design. */
-.is-stoppage {
-  animation: hud-stoppage 0.8s ease-in-out infinite alternate;
-}
-@keyframes hud-stoppage {
-  to {
-    color: var(--power-c3);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .is-stoppage {
-    animation: none;
-    color: var(--power-c3);
-  }
-}
-
 .hud-top-left {
   position: absolute;
   top: var(--hud-inset);
   left: var(--hud-inset);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 20px;
+}
+
+/* Clock, and under it "+1" while play goes on past 00:00 (same width as the clock). */
+.hud-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.hud-added-time {
+  height: var(--hud-box-height);
+  padding: 0 13px;
+  font-size: 24px;
+}
+.hud-added-time[hidden] {
+  display: none;
 }
 
 .hud-time {
@@ -111,6 +111,14 @@ body {
   display: flex;
   align-items: center;
   gap: 3px;
+}
+
+/* The scoreboard sits on a dark panel with an ink stroke (seen in the 3px gaps between boxes). */
+.hud-scoreboard {
+  background: var(--hud-panel);
+  box-shadow:
+    inset 0 var(--hud-border) var(--hud-ink),
+    inset 0 calc(-1 * var(--hud-border)) var(--hud-ink);
 }
 
 .hud-team-name {
@@ -136,50 +144,91 @@ body {
   height: var(--hud-box-height);
   padding: 0;
   font-size: 32px;
-  color: var(--hud-panel);
+  background: transparent;
+  color: var(--hud-paper);
 }
 
-/* ------------------------------------------------------------ top right: mode switch (not in the design;
-   built from the scoreboard's boxes: the active option is the dark box) */
+/* Red card markers: 8x11 in the team box's top outer corner (design: 2px in from the edge). */
+.hud-red-cards {
+  position: absolute;
+  top: calc(2px - var(--hud-border));
+  display: flex;
+  gap: 2px;
+}
+.hud-team-name[data-team='home'] .hud-red-cards {
+  right: calc(2px - var(--hud-border));
+  flex-direction: row-reverse;
+}
+.hud-team-name[data-team='away'] .hud-red-cards {
+  left: calc(2px - var(--hud-border));
+}
+.hud-red-cards i {
+  width: 8px;
+  height: 11px;
+  background: #fe3103;
+}
 
-.hud-top-right {
+/* ------------------------------------------------------------ top right: ref zone (Figma "Ref Zone") */
+
+.hud-ref {
   position: absolute;
   top: var(--hud-inset);
   right: var(--hud-inset);
-}
-
-.hud-mode {
   display: flex;
-  gap: 3px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+.hud-ref[hidden] {
+  display: none;
 }
 
-.hud-mode-option {
-  height: var(--hud-box-height);
-  min-width: 64px;
-  padding: 0 13px;
-  font-family: inherit;
-  font-size: 24px;
-  cursor: pointer;
-  pointer-events: auto;
+/* 130x130 frame; the card image is 148 wide and pokes out to the left (design: -28 / +1). */
+.hud-ref-card {
+  position: relative;
+  box-sizing: border-box;
+  width: 130px;
+  height: 130px;
+  border: var(--hud-border) solid #15141c;
+  background: linear-gradient(180deg, rgba(21, 20, 28, 0.61), rgba(81, 79, 91, 0.61));
 }
-.hud-mode-option[aria-checked='true'] {
-  background: var(--hud-panel);
-  color: var(--hud-paper);
-  cursor: default;
+.hud-ref-card[hidden] {
+  display: none;
 }
-.hud-mode-option[aria-checked='false']:hover {
-  background: #e9edf2;
+.hud-ref-image {
+  position: absolute;
+  /* Figma coordinates are from the outer edge; absolute children start inside the 3px border. */
+  left: calc(-28px - var(--hud-border));
+  top: calc(1px - var(--hud-border));
+  width: 158px;
+  height: 130px;
+  overflow: hidden;
 }
-.hud-mode-option:focus-visible {
-  outline: 2px solid var(--hud-paper);
-  outline-offset: 2px;
+.hud-ref-img {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 148px;
+  height: 130px;
+  transform: translateY(-50%);
+  object-fit: cover;
+}
+
+.hud-ref-player {
+  height: 31px;
+  padding: 0 5px; /* design: 8 minus the 3px stroke */
+  gap: 10px;
+  font-size: 22px;
+}
+.hud-ref-number {
+  opacity: 0.5;
 }
 
 /* ------------------------------------------------------------ bottom: player panels */
 
 .hud-player {
   position: absolute;
-  bottom: var(--hud-inset);
+  bottom: calc(var(--hud-inset) + 4px); /* room for the key hints below */
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -198,9 +247,9 @@ body {
 
 .hud-player-number,
 .hud-player-name {
-  height: 29px;
+  height: 31px;
   padding: 0 5px;
-  font-size: 18px;
+  font-size: 22px;
 }
 .hud-player-number {
   width: 32px;
@@ -497,10 +546,140 @@ body {
   .hud-player--right {
     display: none;
   }
-  /* No room beside the scoreboard: drop the mode switch below it. */
-  .hud-top-right {
-    top: calc(var(--hud-inset) + var(--hud-box-height) + 8px);
-    left: var(--hud-inset);
-    right: auto;
+  /* No room beside the scoreboard: the ref zone drops below it. */
+  .hud-ref {
+    top: calc(var(--hud-inset) + 2 * var(--hud-box-height) + 20px);
   }
+}
+
+/* Card chips (pause-screen stats). */
+.hud-card {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.7em;
+  margin-right: 0.3em;
+  vertical-align: -0.05em;
+  border-radius: 0.06em;
+  box-shadow: 0 0 0 2px var(--hud-paper);
+}
+.hud-card + .hud-card {
+  margin-left: -0.15em;
+  transform: rotate(10deg);
+}
+.hud-card--yellow {
+  background: #f4d21f;
+}
+.hud-card--red {
+  background: #e0302b;
+}
+.pause-stat .hud-card {
+  width: 10px;
+  height: 14px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  transform: none;
+}
+.pause-stat .hud-card + .hud-card {
+  margin-left: 8px;
+}
+
+/* ------------------------------------------------------------ main menu (Figma "MAIN MENU" frame, 1400x800) */
+
+.main-menu {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #152019;
+  user-select: none;
+}
+.main-menu[hidden] {
+  display: none;
+}
+
+/* Design: 1574x883, bottom -83, centred 10px left of middle (in a 1400x800 frame). */
+.main-menu-bg {
+  position: absolute;
+  left: calc(50% - 10 / 1400 * 100%);
+  bottom: calc(-83 / 800 * 100%);
+  width: calc(1574 / 1400 * 100%);
+  height: calc(883 / 800 * 100%);
+  transform: translateX(-50%);
+  object-fit: cover;
+}
+
+.main-menu-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.26);
+  -webkit-backdrop-filter: blur(20px); /* Safari; must come first or the minifier drops the standard one */
+  backdrop-filter: blur(20px);
+}
+
+/* Design: top 12.5% of the frame; the SVG's stroke overhangs its 263px box by ~2px. */
+.main-menu-logo {
+  position: absolute;
+  top: calc(12.5% - 2px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.main-menu-panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(640px, calc(100% - 32px));
+  transform: translate(-50%, -50%);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.main-menu-panel[hidden] {
+  display: none;
+}
+
+.main-menu-item {
+  height: 120px;
+  padding: 15px 13px; /* design: 18 / 16 minus the 3px stroke */
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  font-family: inherit;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+  color: var(--hud-panel);
+  cursor: pointer;
+}
+.main-menu-item img {
+  display: block;
+  flex: none;
+}
+/* Not in the design: the keyboard / gamepad selection is a white outline around the box. */
+.main-menu-item.is-selected {
+  outline: var(--hud-border) solid var(--hud-paper);
+  outline-offset: 3px;
+}
+.main-menu-item[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+.main-menu-title {
+  display: block;
+  text-box: trim-both cap alphabetic; /* not inherited from the box: trim the label's own line */
+}
+.main-menu-title > span + span {
+  margin-left: 10px; /* design: 10px gap between the two words */
+}
+.main-menu-dim {
+  opacity: 0.7;
+}
+
+.main-menu-footer {
+  position: absolute;
+  top: calc(731 / 800 * 100%);
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%);
+  font-size: 24px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
 }

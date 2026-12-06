@@ -49,6 +49,12 @@ export function createPlayer(spec: PlayerSpec): PlayerState {
     slideDirX: 1,
     slideDirZ: 0,
     slideHit: false,
+    slideIntent: false,
+    fallTimer: 0,
+    fallDirX: 1,
+    fallDirZ: 0,
+    yellowCards: 0,
+    sentOff: false,
     keeperRushing: false,
     controlLockout: 0,
   };
@@ -56,8 +62,8 @@ export function createPlayer(spec: PlayerSpec): PlayerState {
 
 /** Put a player back on their formation slot with all transient action state cleared (kickoff). */
 export function resetPlayer(p: PlayerState): void {
-  const fresh = createPlayer(p);
-  Object.assign(p, fresh);
+  const { yellowCards, sentOff } = p; // bookings last the whole match
+  Object.assign(p, createPlayer(p), { yellowCards, sentOff });
   p.facing = p.team === 'home' ? 0 : Math.PI;
 }
 
@@ -72,6 +78,11 @@ export function chargeRatio(p: PlayerState): number {
 
 export function isSliding(p: PlayerState): boolean {
   return p.slideTimer > 0 || p.slideRecover > 0;
+}
+
+/** On the ground after being fouled. */
+export function isDown(p: PlayerState): boolean {
+  return p.fallTimer > 0;
 }
 
 /** What this player did this step that the match needs to know about. */
@@ -92,6 +103,8 @@ export function stepPlayer(
   context: PlayContext,
   dt: number,
   events: MatchEvent[],
+  /** This player has the ball under control (dribbling). */
+  hasBall = false,
 ): PlayerStepResult {
   const pressed = (b: Button) => input[b] && !p.prevButtons[b];
   const result: PlayerStepResult = { kicked: false, tackled: false };
@@ -100,7 +113,15 @@ export function stepPlayer(
   p.slideCooldown = Math.max(0, p.slideCooldown - dt);
   p.controlLockout = Math.max(0, p.controlLockout - dt);
 
-  if (p.slideTimer > 0) {
+  if (p.fallTimer > 0) {
+    // Knocked over: no control until back up.
+    p.fallTimer = Math.max(0, p.fallTimer - dt);
+    p.shootHeld = false;
+    p.shootHeldTime = 0;
+    p.pendingKick = null;
+    approachVelocity(p, 0, 0, P.deceleration * dt);
+    integrate(p, dt);
+  } else if (p.slideTimer > 0) {
     result.tackled = stepSlide(p, ball, dt, events);
   } else if (p.slideRecover > 0) {
     p.slideRecover = Math.max(0, p.slideRecover - dt);
@@ -137,7 +158,7 @@ export function stepPlayer(
     } else {
       p.shootHeld = false;
       p.shootHeldTime = 0;
-      if (pressed('secondary') && p.slideCooldown === 0) startSlide(p, input, events);
+      if (pressed('secondary') && p.slideCooldown === 0) startSlide(p, ball, input, events);
     }
   }
 
@@ -145,7 +166,7 @@ export function stepPlayer(
   if (p.pendingKick) {
     p.pendingTimer -= dt;
     if (p.pendingTimer <= 0 || isSliding(p)) p.pendingKick = null;
-    else if (p.kickCooldown === 0 && ballInKickRange(p, ball)) {
+    else if (p.kickCooldown === 0 && ballInKickRange(p, ball, hasBall)) {
       kick(p, ball, input, p.pendingKick, p.pendingPower);
       events.push({ type: 'kick', player: p.id, kind: p.pendingKick, power: p.pendingPower });
       p.pendingKick = null;
@@ -220,11 +241,15 @@ function requestKick(p: PlayerState, kind: KickKind, power: number): void {
 }
 
 function kick(p: PlayerState, ball: BallState, input: PlayerInput, kind: KickKind, power: number): void {
-  // Aim with the stick if pushed, otherwise straight ahead.
+  // Passes go exactly where the arrows point (or straight ahead); shots go at the goal.
   const move = readMove(input);
   let dirX = Math.cos(p.facing);
   let dirZ = Math.sin(p.facing);
-  if (move.mag > P.turnInputThreshold) {
+  if (kind === 'shot') {
+    const aim = shotDirection(p, ball, move, power);
+    dirX = aim.x;
+    dirZ = aim.z;
+  } else if (move.mag > P.turnInputThreshold) {
     dirX = move.x / move.mag;
     dirZ = move.z / move.mag;
   }
@@ -242,26 +267,66 @@ function kick(p: PlayerState, ball: BallState, input: PlayerInput, kind: KickKin
     vy = speed * Math.sin(lift);
   }
 
-  ball.vel.x = dirX * horizontal + p.vel.x * K.inheritPlayerVelocity;
-  ball.vel.z = dirZ * horizontal + p.vel.z * K.inheritPlayerVelocity;
+  // Only the run-up along the kick adds pace: sideways running must not bend it off its line.
+  const runUp = Math.max(0, p.vel.x * dirX + p.vel.z * dirZ) * K.inheritPlayerVelocity;
+  ball.vel.x = dirX * (horizontal + runUp);
+  ball.vel.z = dirZ * (horizontal + runUp);
   ball.vel.y = vy;
   p.kickCooldown = K.cooldown;
   p.controlLockout = CONFIG.control.kickLockout;
 }
 
-function ballInKickRange(p: PlayerState, ball: BallState): boolean {
+/**
+ * Unit direction from the ball to a point on the goal line of the goal this player attacks.
+ * The arrows choose the spot (see CONFIG.kick.shot); power lets it stray just wide of a post.
+ */
+function shotDirection(
+  p: PlayerState,
+  ball: BallState,
+  move: { x: number; z: number; mag: number },
+  power: number,
+): { x: number; z: number } {
+  const S = K.shot;
+  const sign = p.team === 'home' ? 1 : -1;
+  const goalX = sign * (F.length / 2);
+  const half = F.goal.width / 2 - S.postMargin;
+  const dx = goalX - ball.pos.x;
+  let z: number;
+  if (move.mag > P.turnInputThreshold) {
+    const mx = move.x / move.mag;
+    const mz = move.z / move.mag;
+    // Pointing at the goal: follow that line to the goal line. Otherwise up/down picks a side.
+    z = mx * sign > 0.2 && Math.abs(dx) > 0.5 ? ball.pos.z + (mz / mx) * dx : mz * half;
+  } else {
+    z = -ball.pos.z * S.farPostBias; // from one side, toward the far post
+  }
+  const limit = half + S.wideAtFullPower * power * power;
+  z = clamp(z, -limit, limit);
+  const len = Math.hypot(dx, z - ball.pos.z);
+  if (len < 1e-4) return { x: sign, z: 0 };
+  return { x: dx / len, z: (z - ball.pos.z) / len };
+}
+
+/**
+ * Is the ball at this player's feet? A ball they are dribbling counts wherever it sits around them
+ * (turning to shoot or pass must not lose the kick while the ball swings round to the front);
+ * otherwise it has to be in front of them.
+ */
+function ballInKickRange(p: PlayerState, ball: BallState, hasBall: boolean): boolean {
   if (ball.pos.y > K.maxBallHeight) return false;
   const dx = ball.pos.x - p.pos.x;
   const dz = ball.pos.z - p.pos.z;
   const dist = Math.hypot(dx, dz);
   if (dist > P.radius + B.radius + K.reach) return false;
-  if (dist < 1e-4) return true;
+  if (dist < 1e-4 || hasBall) return true;
   return (dx * Math.cos(p.facing) + dz * Math.sin(p.facing)) / dist >= KICK_CONE_COS;
 }
 
 // ------------------------------------------------------------------ sliding tackle
 
-function startSlide(p: PlayerState, input: PlayerInput, events: MatchEvent[]): void {
+const INTENT_COS = Math.cos(CONFIG.foul.intentAngleDeg * DEG2RAD);
+
+function startSlide(p: PlayerState, ball: BallState, input: PlayerInput, events: MatchEvent[]): void {
   const move = readMove(input);
   if (move.mag > P.turnInputThreshold) p.facing = Math.atan2(move.z, move.x);
   p.slideDirX = Math.cos(p.facing);
@@ -271,8 +336,14 @@ function startSlide(p: PlayerState, input: PlayerInput, events: MatchEvent[]): v
   p.slideTimer = S.duration;
   p.slideCooldown = S.cooldown;
   p.slideHit = false;
+  // Was this slide an attempt to play the ball? (Judged now, not at contact.)
+  const dx = ball.pos.x - p.pos.x;
+  const dz = ball.pos.z - p.pos.z;
+  const d = Math.hypot(dx, dz);
+  p.slideIntent =
+    d < 1e-3 || (d <= CONFIG.foul.intentRange && (dx * p.slideDirX + dz * p.slideDirZ) / d >= INTENT_COS);
   p.pendingKick = null;
-  events.push({ type: 'slide', team: p.team });
+  events.push({ type: 'slide', team: p.team, player: p.id });
 }
 
 /** Returns true if the slide connected with the ball this step. */

@@ -4,6 +4,7 @@ import {
   CONFIG,
   copyVec3,
   humanPlayer,
+  isDown,
   isHolding,
   isSliding,
   lerp,
@@ -54,6 +55,10 @@ class PlayerView {
   private disposed = false;
   private readonly lastPos = new THREE.Vector3();
   private hasLastPos = false;
+  /** Smoothed body tip (local XZ, length = angle): back for a slide, toward the hit for a fall. */
+  private tipX = 0;
+  private tipZ = 0;
+  private readonly tipAxis = new THREE.Vector3();
 
   constructor(
     p: PlayerState,
@@ -93,6 +98,34 @@ class PlayerView {
     }
   }
 
+  /**
+   * Tip the whole body over at the feet: lying back feet-first in a slide (local +X is forward),
+   * or knocked over toward the direction of the hit after a foul.
+   */
+  tip(p: PlayerState, dt: number): void {
+    let tx = 0;
+    let tz = 0;
+    if (isDown(p)) {
+      // World direction of the hit, relative to facing → local (x forward, z = facing + 90°).
+      const rel = Math.atan2(p.fallDirZ, p.fallDirX) - p.facing;
+      tx = Math.cos(rel) * R.fallLean;
+      tz = Math.sin(rel) * R.fallLean;
+    } else if (isSliding(p)) {
+      tx = -R.slideLean;
+    }
+    const k = 1 - Math.exp(-R.anim.blend * dt);
+    this.tipX += (tx - this.tipX) * k;
+    this.tipZ += (tz - this.tipZ) * k;
+    const angle = Math.hypot(this.tipX, this.tipZ);
+    if (angle < 1e-4) {
+      this.body.quaternion.identity();
+      return;
+    }
+    // Rotate "up" toward the tip direction: axis = up × dir.
+    this.tipAxis.set(this.tipZ / angle, 0, -this.tipX / angle);
+    this.body.quaternion.setFromAxisAngle(this.tipAxis, angle);
+  }
+
   /** Pose the player for this frame (rig only; placement is done by MatchView). */
   animate(p: PlayerState, holding: boolean, dt: number): void {
     const pos = this.root.position;
@@ -104,6 +137,7 @@ class PlayerView {
       travelled: travelled < 2 ? travelled : 0, // ignore teleports (kickoff resets)
       dt,
       sliding: isSliding(p),
+      falling: isDown(p),
       charging: p.shootHeld,
       holding,
     });
@@ -178,13 +212,13 @@ export class MatchView {
 
     curr.players.forEach((p, i) => {
       const view = this.players[i];
+      view.root.visible = !p.sentOff;
+      if (p.sentOff) return;
       const from = prev.players[i] ?? { pos: p.pos, facing: p.facing };
       view.root.position.set(lerp(from.pos.x, p.pos.x, alpha), 0, lerp(from.pos.z, p.pos.z, alpha));
       // facing angle a points along (cos a, sin a) in XZ; three's rotation.y is the opposite sense.
       view.root.rotation.y = -lerpAngle(from.facing, p.facing, alpha);
-      // Sliding: lie back feet-first (local +X is forward, so tip about +Z).
-      const lean = isSliding(p) ? R.slideLean : 0;
-      view.body.rotation.z += (lean - view.body.rotation.z) * (1 - Math.exp(-R.anim.blend * dt));
+      view.tip(p, dt);
       view.animate(p, isHolding(curr, p), dt);
     });
 

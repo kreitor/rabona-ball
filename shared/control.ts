@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 import { canCatch, inOwnPenaltyArea, startHold } from './keeper';
-import { isSliding } from './player';
+import { isDown, isSliding } from './player';
 import type { ControlHow, MatchEvent, MatchState, PlayerState } from './types';
 
 const C = CONFIG.control;
@@ -14,6 +14,7 @@ function gapToBall(p: PlayerState, state: MatchState): number {
 }
 
 function canControl(p: PlayerState, state: MatchState): boolean {
+  if (p.sentOff || isDown(p)) return false;
   return p.controlLockout === 0 && state.ball.pos.y < C.maxHeight && !(isSliding(p) && p.slideTimer === 0);
 }
 

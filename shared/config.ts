@@ -112,6 +112,15 @@ export const CONFIG = {
       liftDeg: 38,
     },
     shot: {
+      /**
+       * Shots always go at the goal being attacked. The target on the goal line is picked from the
+       * arrows (pointing at the goal: where that line crosses it; up/down: that side of the goal),
+       * otherwise slightly toward the far post. It is kept inside the posts by postMargin, except that
+       * a full-power shot may stray up to wideAtFullPower beyond them.
+       */
+      postMargin: 0.3,
+      wideAtFullPower: 0.35,
+      farPostBias: 0.25,
       minSpeed: 14,
       maxSpeed: 29,
       minLiftDeg: 4,
@@ -132,6 +141,46 @@ export const CONFIG = {
     reach: 0.45,
     /** Speed the ball pops forward at when a slide connects (the slider then takes control). */
     ballSpeed: 4.5,
+  },
+
+  /**
+   * Fouls: a slide that hits an opponent's body before it has played the ball. The victim may fall
+   * and the slider may be booked. Severity = closing speed along the contact (m/s) × direction factor.
+   */
+  foul: {
+    /** Slider and opponent bodies touch within this extra gap (the slider's legs are out in front). */
+    contactReach: 0.25,
+    /** Direction factors: from behind the victim can't brace, from the front they can. */
+    behindFactor: 1.6,
+    sideFactor: 1.2,
+    frontFactor: 1.0,
+    /** Contact direction vs the victim's facing: cos > this is "behind", < -this is "front", else "side". */
+    directionCos: 0.5,
+    /** Severity below this is a clip: the victim stumbles (loses pace) but stays up and nobody is booked. */
+    fallSeverity: 3,
+    /** Time on the ground, scaled by severity from fallSeverity (min) to redSeverity (max). */
+    fallTime: { min: 0.9, max: 2.4 },
+    /** A stumble keeps this fraction of the victim's speed. */
+    stumbleKeep: 0.4,
+    /** Falling foul at or above this severity: yellow card. */
+    yellowSeverity: 6,
+    /** At or above this with no intent to play the ball: red card (excessive force). */
+    redSeverity: 11,
+    /**
+     * Intent to play the ball is judged when the slide starts: the ball within this range and
+     * within this angle of the slide direction.
+     */
+    intentRange: 4,
+    intentAngleDeg: 40,
+    /** A victim further than this from the ball and not on it is "off the ball": any foul on them is a red. */
+    offBallDistance: 2,
+    /**
+     * A foul that knocks the player down or earns a card stops play (whistle) for this long, then the
+     * fouled team restarts with a free kick from the spot. Light contact (a stumble) plays on.
+     */
+    stopTime: 2.5,
+    /** Opponents are moved at least this far from the ball for the free kick. */
+    freeKickDistance: 3,
   },
 
   /** Ball control ("magnet"): the player in control keeps the ball just in front of their feet. */
@@ -194,8 +243,13 @@ export const CONFIG = {
     shiftZ: 0.3,
     /** Within this distance of a formation slot a player stops. */
     arriveRadius: 0.4,
-    /** An AI defender slides when the opponent's ball is closer than this. */
+    /** An AI defender may slide when the opponent's ball is closer than this... */
     slideRange: 1.6,
+    /** ...but only every so often: after an AI slide it waits this long (s) before another... */
+    slideCooldown: 3,
+    /** ...and when in range it decides this often (s), sliding with this chance each time. */
+    slideDecisionInterval: 0.25,
+    slideChance: 0.3,
     /** AI carriers shoot when this close to the goal they attack. */
     shootRange: 9,
     /** A loose ball from a teammate passing within this distance of an AI player is run onto. */
@@ -315,6 +369,10 @@ export const CONFIG = {
     ballColorB: '#1a1a1a',
     /** How far the player model tips back during a sliding tackle (radians). */
     slideLean: 1.25,
+    /** How far a fouled player tips over toward the direction they were hit (radians). */
+    fallLean: 1.45,
+    /** The ref zone keeps the decision up this long (s) after play restarts. */
+    refZoneLinger: 1,
     /** Procedural animation of the player models. */
     anim: {
       /** Running strides per metre travelled. */

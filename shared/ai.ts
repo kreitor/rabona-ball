@@ -1,4 +1,4 @@
-import { CONFIG } from './config';
+import { CONFIG, SIM_DT } from './config';
 import { clamp } from './math';
 import { NO_INPUT, type MatchState, type PlayerInput, type PlayerState } from './types';
 
@@ -60,8 +60,16 @@ function outfieldInput(state: MatchState, p: PlayerState): PlayerInput {
   if (!teamHasHuman && !waitingForKickoff && owner?.team !== p.team && isChaser(state, p)) {
     const dist = Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z);
     if (owner) {
-      // Opponent on the ball: follow (X) and slide in (D) when close.
-      const slide = dist < AI.slideRange && p.slideCooldown === 0 && !p.prevButtons.secondary;
+      // Opponent on the ball: follow (X) and slide in (D) when close, but only with a clear
+      // line to the ball (not through the carrier's back: that would be a foul).
+      const toOwner = Math.hypot(owner.pos.x - p.pos.x, owner.pos.z - p.pos.z);
+      const slide =
+        !state.keeperHold &&
+        dist < AI.slideRange &&
+        dist < toOwner &&
+        p.slideCooldown === 0 &&
+        !p.prevButtons.secondary &&
+        decidesToSlide(state, p);
       return { ...NO_INPUT, primary: true, secondary: slide };
     }
     return moveTo(p, ball.pos.x, ball.pos.z, 0); // loose ball: go and get it
@@ -109,7 +117,7 @@ function isChaser(state: MatchState, p: PlayerState): boolean {
   const d = (q: PlayerState) => Math.hypot(ball.pos.x - q.pos.x, ball.pos.z - q.pos.z);
   let best = p;
   for (const q of state.players) {
-    if (q.team === p.team && q.role === 'outfield' && d(q) < d(best)) best = q;
+    if (q.team === p.team && q.role === 'outfield' && !q.sentOff && d(q) < d(best)) best = q;
   }
   return best === p;
 }
@@ -121,4 +129,25 @@ function moveTo(p: PlayerState, x: number, z: number, arrive: number): PlayerInp
   if (dist <= arrive || dist < 1e-4) return NO_INPUT;
   const mag = clamp(dist / 2, 0.25, 1); // ease in on arrival
   return { ...NO_INPUT, moveX: (dx / dist) * mag, moveZ: (dz / dist) * mag };
+}
+
+const SLIDE_EVERY = Math.max(1, Math.round(AI.slideDecisionInterval / SIM_DT));
+
+/**
+ * Tackle balance: in range, an AI defender only commits to a slide now and then (a deterministic
+ * roll every slideDecisionInterval), so it mostly jockeys instead of diving in. After a slide the
+ * sim gives AI players a longer cooldown (CONFIG.ai.slideCooldown).
+ */
+function decidesToSlide(state: MatchState, p: PlayerState): boolean {
+  if ((state.tick + p.id) % SLIDE_EVERY !== 0) return false;
+  return hash01(state.tick, p.id) < AI.slideChance;
+}
+
+/** Deterministic 0..1 from two integers (no Math.random in the sim). */
+function hash01(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  return (h >>> 0) / 4294967296;
 }

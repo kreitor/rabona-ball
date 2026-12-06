@@ -72,20 +72,49 @@ export interface PlayerState {
   slideDirX: number;
   slideDirZ: number;
   slideHit: boolean;
+  /** The current slide was aimed at the ball when it started (see CONFIG.foul.intent*). */
+  slideIntent: boolean;
+  /** > 0 while on the ground after being fouled; the direction they were knocked toward. */
+  fallTimer: number;
+  fallDirX: number;
+  fallDirZ: number;
+  /** Yellow cards this match (two make a red). Survive kickoffs. */
+  yellowCards: number;
+  /** Shown a red card: out of the match (not simulated, not rendered). Survives kickoffs. */
+  sentOff: boolean;
   /** A keeper rushing at the ball: only while W is held and the opponent has the ball. */
   keeperRushing: boolean;
   /** > 0: can't gain control of the ball (just kicked it). */
   controlLockout: number;
 }
 
-export type MatchPhase = 'play' | 'goal' | 'fulltime';
+/** 'foul': play stopped for a foul, then a free kick (see CONFIG.foul.stopTime). */
+export type MatchPhase = 'play' | 'goal' | 'foul' | 'fulltime';
 
-export type ControlHow = 'pickup' | 'intercept' | 'tackle' | 'catch';
+export type Card = 'yellow' | 'red';
+/** Where the tackle came from, relative to the way the fouled player was facing. */
+export type FoulDirection = 'front' | 'side' | 'behind';
+
+export type ControlHow = 'pickup' | 'intercept' | 'tackle' | 'catch' | 'freeKick';
 
 export type MatchEvent =
   | { type: 'kick'; player: number; kind: KickKind; power: number }
-  | { type: 'slide'; team: Team }
+  | { type: 'slide'; team: Team; player: number }
   | { type: 'tackle'; team: Team }
+  | {
+      type: 'foul';
+      player: number;
+      victim: number;
+      severity: number;
+      direction: FoulDirection;
+      fell: boolean;
+      card: Card | null;
+      /** The card was a second yellow (shown as yellow, then red). */
+      secondYellow: boolean;
+      /** Play was stopped for it (whistle); a stumble plays on. */
+      stopped: boolean;
+    }
+  | { type: 'freeKick'; team: Team; player: number }
   | { type: 'control'; player: number; how: ControlHow }
   | { type: 'keeperRelease'; player: number; kind: 'throw' | 'punt'; auto: boolean }
   | { type: 'keeperRush'; team: Team }
@@ -103,6 +132,9 @@ export interface TeamStats {
   passes: number;
   /** Sliding tackles that won the ball. */
   tackles: number;
+  fouls: number;
+  yellowCards: number;
+  redCards: number;
 }
 
 /** Play continuing past 00:00 because a team had just won the ball (see CONFIG.match.finalAttack). */
@@ -134,6 +166,8 @@ export interface MatchState {
   finalAttack: FinalAttack | null;
   /** A keeper holding the ball in their hands, and for how long. */
   keeperHold: { player: number; time: number } | null;
+  /** During a foul stoppage: who restarts, and from where. */
+  freeKick: { team: Team; x: number; z: number } | null;
   ball: BallState;
   players: PlayerState[];
   /** Index of the human-controlled player (always on the home team). */

@@ -9,9 +9,11 @@ import {
   type MatchEvent,
 } from '../shared';
 import { buildArena } from './arena';
+import { Sfx } from './audio';
 import { BroadcastCamera } from './camera';
 import { Hud } from './hud';
 import { InputManager } from './input';
+import { MainMenu } from './menu';
 import { PauseMenu } from './pause';
 import { captureSnapshot, createSnapshot, MatchView } from './view';
 
@@ -55,44 +57,33 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
-// ---------------------------------------------------------------- HUD
-const hud = new Hud(setMode);
+// ---------------------------------------------------------------- HUD, sound
+const sfx = new Sfx(); // before the menus: its first-key listener must see the key that unlocks audio
+const hud = new Hud();
 hud.nameOf = (s, p) => view.playerName(s, p);
 
 function onEvent(e: MatchEvent): void {
-  hud.onEvent(e);
+  hud.onEvent(e, state);
   view.onEvent(e);
   if (e.type === 'kickoff') cam.cut();
+  if (e.type === 'foul' && e.stopped) sfx.whistle(); // the referee stops play
 }
 
-// ---------------------------------------------------------------- fixed-step loop
+// ---------------------------------------------------------------- main menu
+const menu = new MainMenu({ play: startMatch });
 const input = new InputManager();
-const MODE_KEY = 'rabona-ball:mode';
-let state = createMatch(loadMode());
+let state = createMatch(menu.mode);
 const prev = captureSnapshot(state, createSnapshot());
-hud.setMode(state.mode);
 
-/** Switch between 'solo' (one player + ball) and the '5v5' sandbox: starts a fresh match. */
-function setMode(mode: GameMode): void {
-  if (mode === state.mode) return;
+/** QUICK GAME: a fresh match in the chosen mode ('5v5', or 'solo': one player and a ball). */
+function startMatch(mode: GameMode): void {
   state = createMatch(mode);
   captureSnapshot(state, prev);
   cam.cut();
-  hud.setMode(mode);
-  try {
-    localStorage.setItem(MODE_KEY, mode);
-  } catch {
-    // storage unavailable (private mode etc.): the choice just isn't remembered
-  }
+  hud.reset();
+  menu.hide();
+  input.suppressHeld(); // the key that chose QUICK GAME must not become a pass
   Object.assign(window, { __match: state });
-}
-
-function loadMode(): GameMode {
-  try {
-    return localStorage.getItem(MODE_KEY) === '5v5' ? '5v5' : 'solo';
-  } catch {
-    return 'solo';
-  }
 }
 
 // ---------------------------------------------------------------- pause
@@ -103,6 +94,11 @@ const pause = new PauseMenu({
     for (const e of state.events) onEvent(e);
     resume();
   },
+  quit: () => {
+    pause.hide();
+    menu.show();
+  },
+  canOpen: () => !menu.isOpen,
 });
 
 function resume(): void {
@@ -125,12 +121,13 @@ function frame(now: number): void {
   lastTime = now;
   accumulator += frameDt;
 
+  menu.pollGamepad();
   pause.pollGamepad();
-  if (pause.isOpen) {
+  if (pause.isOpen || menu.isOpen) {
     // Frozen: show the latest state, no catch-up when play resumes.
     accumulator = 0;
     captureSnapshot(state, prev);
-    pause.update(state);
+    if (pause.isOpen) pause.update(state);
   }
 
   let steps = 0;
@@ -153,7 +150,7 @@ function frame(now: number): void {
   cam.update(view.ballRenderPos, state.ball.vel, frameDt);
   hud.update(state);
 
-  renderer.render(scene, cam.camera);
+  if (!menu.isOpen) renderer.render(scene, cam.camera); // the menu covers the whole screen
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

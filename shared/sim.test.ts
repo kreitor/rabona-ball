@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { stepBall } from './ball';
 import { CONFIG, SIM_DT } from './config';
-import { createMatch, humanPlayer, restartMatch, stepMatch } from './sim';
+import { detectFouls } from './foul';
+import {
+  createMatch,
+  humanPlayer,
+  playContinuesPastTime,
+  resetKickoff,
+  restartMatch,
+  stepMatch,
+} from './sim';
 import { NO_INPUT, type BallState, type MatchEvent, type MatchState, type PlayerInput } from './types';
 
 const r = CONFIG.ball.radius;
@@ -141,7 +149,7 @@ describe('controls: defending', () => {
     s.ball.pos.x = -0.6; // in front, beyond kicking reach
     s.possession = 'away';
     const events = run(s, press({ secondary: true }), SIM_DT);
-    expect(events).toContainEqual({ type: 'slide', team: 'home' });
+    expect(events).toContainEqual({ type: 'slide', team: 'home', player: 0 });
     expect(events.some((e) => e.type === 'kick')).toBe(false);
     const later = run(s, NO_INPUT, CONFIG.slide.duration);
     expect(later).toContainEqual({ type: 'tackle', team: 'home' });
@@ -513,7 +521,11 @@ describe('final attack at the whistle', () => {
     run(s, NO_INPUT, SIM_DT);
     run(s, press({ moveZ: -0.5 }), 1.2); // dribble toward the far side wall
     expect(s.finalAttack).not.toBeNull();
-    run(s, press({ moveZ: -0.5, shoot: true }), 0.3); // and fire into it
+    run(s, press({ moveZ: -0.5, shoot: true }), 0.3);
+    const shot = run(s, NO_INPUT, SIM_DT); // released: shots always go at goal...
+    expect(shot).toContainEqual(kickEvent('shot'));
+    s.ball.vel.x = 0; // ...so deflect it into the side wall
+    s.ball.vel.z = -12;
     const events = run(s, NO_INPUT, FA.shotResolveTime + 0.1);
     expect(events).toContainEqual({ type: 'fulltime' });
     expect(s.score.home).toBe(0);
@@ -552,7 +564,15 @@ describe('match', () => {
     expect(s.stats.home.passes).toBe(1);
     expect(s.stats.home.possession).toBeGreaterThan(0.9);
     restartMatch(s);
-    expect(s.stats.home).toEqual({ possession: 0, shots: 0, passes: 0, tackles: 0 });
+    expect(s.stats.home).toEqual({
+      possession: 0,
+      shots: 0,
+      passes: 0,
+      tackles: 0,
+      fouls: 0,
+      yellowCards: 0,
+      redCards: 0,
+    });
   });
 
   it('is deterministic for identical input', () => {
@@ -594,5 +614,315 @@ describe('match', () => {
     expect(s.score.home).toBe(0);
     expect(s.clock).toBe(CONFIG.match.duration);
     expect(s.phase).toBe('play');
+  });
+});
+
+describe('fouls', () => {
+  const FO = CONFIG.foul;
+  const touch = 2 * CONFIG.player.radius + 0.1;
+
+  /**
+   * 5v5 with home #4 (the human) sliding at speed along +X into away #8, both at z = 6
+   * (away from everyone else). The victim faces `victimFacing`; the ball is placed by the caller.
+   */
+  function scene(opts: { victimFacing: number; ball: [number, number]; closing: number; intent?: boolean }) {
+    const s = createMatch('5v5');
+    s.possession = 'away';
+    const slider = s.players[4];
+    const victim = s.players[8];
+    victim.pos.x = 2;
+    victim.pos.z = 6;
+    victim.facing = opts.victimFacing;
+    slider.pos.x = victim.pos.x - touch;
+    slider.pos.z = 6;
+    slider.slideTimer = 0.2;
+    slider.slideDirX = 1;
+    slider.slideDirZ = 0;
+    slider.vel.x = opts.closing;
+    slider.slideIntent = opts.intent ?? true;
+    s.ball.pos.x = opts.ball[0];
+    s.ball.pos.z = opts.ball[1];
+    return { s, slider, victim };
+  }
+  const fouls = (events: MatchEvent[]) => events.filter((e) => e.type === 'foul');
+
+  it('a hard front tackle on the ball carrier knocks them down: yellow card', () => {
+    const { s, slider, victim } = scene({ victimFacing: Math.PI, ball: [2, 7], closing: 9 });
+    s.ballOwner = victim.id;
+    detectFouls(s, s.events);
+    const [f] = fouls(s.events);
+    expect(f).toMatchObject({
+      player: slider.id,
+      victim: victim.id,
+      direction: 'front',
+      fell: true,
+      card: 'yellow',
+    });
+    expect(victim.fallTimer).toBeGreaterThan(FO.fallTime.min);
+    expect(s.ballOwner).toBe(-1); // the ball runs loose
+    expect(slider.yellowCards).toBe(1);
+    expect(slider.sentOff).toBe(false);
+    expect(s.stats.home).toMatchObject({ fouls: 1, yellowCards: 1, redCards: 0 });
+  });
+
+  it('a side tackle can be booked too', () => {
+    const { s, victim } = scene({ victimFacing: Math.PI / 2, ball: [2, 7], closing: 7 });
+    s.ballOwner = victim.id;
+    detectFouls(s, s.events);
+    expect(fouls(s.events)[0]).toMatchObject({ direction: 'side', fell: true, card: 'yellow' });
+  });
+
+  it('light contact is a stumble: no fall, no card', () => {
+    const calm = scene({ victimFacing: Math.PI, ball: [2, 7], closing: FO.fallSeverity * 0.8 });
+    detectFouls(calm.s, calm.s.events);
+    expect(fouls(calm.s.events)[0]).toMatchObject({ fell: false, card: null });
+    expect(calm.victim.fallTimer).toBe(0);
+  });
+
+  it('the same speed from behind is more severe than from the front', () => {
+    const front = scene({ victimFacing: Math.PI, ball: [2, 7], closing: 5 });
+    const behind = scene({ victimFacing: 0, ball: [3, 6], closing: 5 });
+    detectFouls(front.s, front.s.events);
+    detectFouls(behind.s, behind.s.events);
+    const f = fouls(front.s.events)[0] as Extract<MatchEvent, { type: 'foul' }>;
+    const b = fouls(behind.s.events)[0] as Extract<MatchEvent, { type: 'foul' }>;
+    expect(b.direction).toBe('behind');
+    expect(b.severity).toBeGreaterThan(f.severity);
+    expect(behind.victim.fallTimer).toBeGreaterThan(front.victim.fallTimer);
+  });
+
+  it('excessive force with no attempt to play the ball is a red card', () => {
+    const { s, slider } = scene({ victimFacing: 0, ball: [3, 6], closing: 9, intent: false });
+    detectFouls(s, s.events);
+    expect(fouls(s.events)[0]).toMatchObject({ direction: 'behind', card: 'red', secondYellow: false });
+    expect(slider.sentOff).toBe(true);
+  });
+
+  it('the same tackle while going for the ball is only a yellow', () => {
+    const { s } = scene({ victimFacing: 0, ball: [3, 6], closing: 9, intent: true });
+    detectFouls(s, s.events);
+    expect(fouls(s.events)[0]).toMatchObject({ card: 'yellow' });
+  });
+
+  it('fouling a player who does not have the ball is a red card', () => {
+    const { s, slider } = scene({ victimFacing: Math.PI, ball: [-8, -3], closing: 5 });
+    detectFouls(s, s.events);
+    expect(fouls(s.events)[0]).toMatchObject({ card: 'red' });
+    expect(slider.sentOff).toBe(true);
+  });
+
+  it('a second yellow is a red', () => {
+    const { s, slider } = scene({ victimFacing: Math.PI, ball: [2, 7], closing: 9 });
+    slider.yellowCards = 1;
+    detectFouls(s, s.events);
+    expect(fouls(s.events)[0]).toMatchObject({ card: 'red', secondYellow: true });
+    expect(slider.sentOff).toBe(true);
+    expect(s.stats.home).toMatchObject({ yellowCards: 1, redCards: 1 });
+  });
+
+  it('a slide that wins the ball first is not a foul', () => {
+    const s = createMatch('5v5');
+    s.possession = 'away';
+    const slider = humanPlayer(s);
+    const victim = s.players[8];
+    slider.pos.x = 0;
+    slider.pos.z = 6;
+    victim.pos.x = 2.2;
+    victim.pos.z = 6;
+    victim.facing = Math.PI;
+    s.ball.pos.x = 1.4; // between them
+    s.ball.pos.z = 6;
+    s.ballOwner = victim.id;
+    const events = run(s, press({ secondary: true, moveX: 1 }), CONFIG.slide.duration);
+    expect(events).toContainEqual({ type: 'tackle', team: 'home' });
+    expect(fouls(events)).toHaveLength(0);
+  });
+
+  it('a sent-off player leaves the match, the human moves on, and it lasts until a restart', () => {
+    const { s, slider } = scene({ victimFacing: Math.PI, ball: [-8, -3], closing: 5 });
+    expect(s.controlled).toBe(slider.id);
+    run(s, NO_INPUT, SIM_DT); // detected during the step
+    expect(slider.sentOff).toBe(true);
+    expect(s.controlled).not.toBe(slider.id);
+    expect(s.players[s.controlled].team).toBe('home');
+    expect(Math.abs(slider.pos.z)).toBeGreaterThan(CONFIG.field.width / 2);
+    resetKickoff(s);
+    expect(slider.sentOff).toBe(true);
+    expect(Math.abs(slider.pos.z)).toBeGreaterThan(CONFIG.field.width / 2);
+    expect(s.controlled).not.toBe(slider.id);
+    run(s, NO_INPUT, 2); // never comes back into play
+    expect(Math.abs(slider.pos.z)).toBeGreaterThan(CONFIG.field.width / 2);
+    restartMatch(s);
+    expect(slider.sentOff).toBe(false);
+    expect(slider.yellowCards).toBe(0);
+  });
+
+  it('a fallen player cannot move or take the ball, then gets back up', () => {
+    const { s, victim } = scene({ victimFacing: Math.PI, ball: [2, 7], closing: 9 });
+    s.ballOwner = victim.id;
+    detectFouls(s, s.events);
+    const down = victim.fallTimer;
+    s.controlled = victim.id; // drive the victim directly
+    run(s, press({ moveZ: -1 }), 0.4);
+    expect(victim.fallTimer).toBeGreaterThan(0);
+    expect(s.ballOwner).not.toBe(victim.id);
+    run(s, NO_INPUT, down);
+    expect(victim.fallTimer).toBe(0);
+  });
+});
+
+describe('foul stoppage and free kick', () => {
+  const touch = 2 * CONFIG.player.radius + 0.1;
+  function knockdown() {
+    const s = createMatch('5v5');
+    s.possession = 'away';
+    const slider = s.players[4];
+    const victim = s.players[8];
+    victim.pos.x = 2;
+    victim.pos.z = 6;
+    victim.facing = Math.PI;
+    slider.pos.x = victim.pos.x - touch;
+    slider.pos.z = 6;
+    slider.slideTimer = 0.2;
+    slider.slideDirX = 1;
+    slider.slideDirZ = 0;
+    slider.vel.x = 9;
+    slider.slideIntent = true;
+    s.ball.pos.x = 2;
+    s.ball.pos.z = 7;
+    s.ballOwner = victim.id;
+    return { s, slider, victim };
+  }
+
+  it('a foul that knocks a player down stops play, then the fouled team takes a free kick', () => {
+    const { s, victim } = knockdown();
+    const clock = s.clock;
+    const events = run(s, NO_INPUT, SIM_DT);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'foul', stopped: true, card: 'yellow' }));
+    expect(s.phase).toBe('foul');
+    const spot = { ...s.freeKick! };
+    expect(spot.team).toBe('away');
+    const ballAt = { ...s.ball.pos };
+    run(s, NO_INPUT, CONFIG.foul.stopTime - 0.1);
+    expect(s.phase).toBe('foul');
+    expect(s.ball.pos).toEqual(ballAt); // dead ball
+    expect(s.clock).toBe(clock); // the clock stops too (the foul is called before it ticks)
+    const restart = run(s, NO_INPUT, 0.2);
+    expect(restart).toContainEqual(expect.objectContaining({ type: 'freeKick', team: 'away' }));
+    expect(s.phase).toBe('play');
+    expect(s.possession).toBe('away');
+    expect(s.players[s.ballOwner]?.team ?? 'away').toBe('away');
+    expect(victim.fallTimer).toBe(0);
+    for (const q of s.players.filter((p) => p.team === 'home' && !p.sentOff)) {
+      expect(Math.hypot(q.pos.x - spot.x, q.pos.z - spot.z)).toBeGreaterThan(
+        CONFIG.foul.freeKickDistance - 0.5,
+      );
+    }
+  });
+
+  it('light contact plays on', () => {
+    const { s, slider } = knockdown();
+    slider.vel.x = 1.5;
+    const events = run(s, NO_INPUT, SIM_DT);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'foul', stopped: false }));
+    expect(s.phase).toBe('play');
+  });
+});
+
+describe('+1 on the clock', () => {
+  it('shows with a second left when a team has just won the ball, and during the final attack', () => {
+    const s = setup(-2);
+    s.clock = 1.5;
+    run(s, NO_INPUT, SIM_DT); // picks the ball up
+    expect(playContinuesPastTime(s)).toBe(false); // more than a second left
+    run(s, NO_INPUT, 0.6);
+    expect(playContinuesPastTime(s)).toBe(true);
+    run(s, NO_INPUT, 1);
+    expect(s.finalAttack).not.toBeNull();
+    expect(playContinuesPastTime(s)).toBe(true);
+  });
+
+  it('does not show when nobody has just won the ball', () => {
+    const s = setup(-2);
+    s.ball.pos.x = 5;
+    s.clock = 0.8;
+    run(s, NO_INPUT, SIM_DT);
+    expect(playContinuesPastTime(s)).toBe(false);
+  });
+});
+
+describe('kick direction', () => {
+  const G = CONFIG.field.goal.width / 2;
+  /** Fire a quick shot from (x, z) with the given arrows; return where the ball crosses the goal line. */
+  function shotCrossing(x: number, z: number, moveX: number, moveZ: number): number {
+    const s = setup(x);
+    const p = humanPlayer(s);
+    p.pos.z = z;
+    s.ball.pos.z = z;
+    run(s, press({ moveX, moveZ, shoot: true }), 0.15);
+    // Released: the kick fires once the ball is in front of the foot (buffered briefly).
+    let kicked = false;
+    for (let i = 0; i < 30 && !kicked; i++) {
+      kicked = run(s, press({ moveX, moveZ }), SIM_DT).some((e) => e.type === 'kick');
+    }
+    expect(kicked).toBe(true);
+    const { pos, vel } = s.ball;
+    expect(vel.x).toBeGreaterThan(0);
+    return pos.z + (vel.z / vel.x) * (CONFIG.field.length / 2 - pos.x);
+  }
+
+  it('shots go at the goal whatever the arrows', () => {
+    for (const [mx, mz] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [0, -1],
+      [-1, 0],
+      [1, 1],
+    ]) {
+      expect(Math.abs(shotCrossing(-2, 4, mx, mz))).toBeLessThan(G);
+    }
+  });
+
+  it('the arrows pick the side of the goal', () => {
+    expect(shotCrossing(0, 0, 0, 1)).toBeGreaterThan(0.5);
+    expect(shotCrossing(0, 0, 0, -1)).toBeLessThan(-0.5);
+  });
+
+  it('passes follow the arrows exactly, even when running across', () => {
+    const s = setup(-2);
+    const p = humanPlayer(s);
+    p.vel.z = 5; // running across
+    run(s, press({ moveX: 1, primary: true }), SIM_DT);
+    expect(s.ball.vel.x).toBeGreaterThan(0);
+    expect(Math.abs(s.ball.vel.z)).toBeLessThan(1e-9);
+  });
+});
+
+describe('AI tackle balance', () => {
+  it('AI players leave a cooldown between slides', () => {
+    const s = createMatch('5v5');
+    const last = new Map<number, number>();
+    let slides = 0;
+    for (let i = 0; i < 60 * 120; i++) {
+      const h = humanPlayer(s);
+      const dx = s.ball.pos.x - h.pos.x;
+      const dz = s.ball.pos.z - h.pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      stepMatch(
+        s,
+        press({ moveX: dx / d, moveZ: dz / d, shoot: s.ballOwner === h.id && i % 60 < 30 }),
+        SIM_DT,
+      );
+      if (s.phase === 'fulltime') restartMatch(s);
+      for (const e of s.events) {
+        if (e.type !== 'slide' || e.player === s.controlled) continue;
+        slides++;
+        const prev = last.get(e.player);
+        if (prev !== undefined) expect(s.time - prev).toBeGreaterThanOrEqual(CONFIG.ai.slideCooldown - 1e-6);
+        last.set(e.player, s.time);
+      }
+    }
+    expect(slides).toBeGreaterThan(0);
   });
 });

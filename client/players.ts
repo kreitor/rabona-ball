@@ -164,13 +164,15 @@ export interface PoseInput {
   travelled: number;
   dt: number;
   sliding: boolean;
+  /** Knocked over by a foul. */
+  falling: boolean;
   charging: boolean;
   holding: boolean;
 }
 
 /**
  * Drives a model's named joints from sim state: run cycle scaled by speed, kick swing,
- * shot wind-up, slide and the keeper's hands. Rotations are about each joint's local X
+ * shot wind-up, slide, falling after a foul and the keeper's hands. Rotations are about each joint's local X
  * (the rig is axis-aligned; forward is +Z, so a negative angle swings a limb forward).
  */
 export class PlayerRig {
@@ -240,6 +242,18 @@ export class PlayerRig {
       target.Spine = 0.3;
       target.LeftArm = 0.6;
       target.RightArm = 0.6;
+    }
+    if (input.falling) {
+      // Going down: arms thrown out to break the fall, knees buckled.
+      target.RightArm = -1.6;
+      target.LeftArm = -1.3;
+      target.RightForeArm = -0.2;
+      target.LeftForeArm = -0.4;
+      target.RightUpLeg = -0.3;
+      target.LeftUpLeg = 0.2;
+      target.RightLeg = 0.6;
+      target.LeftLeg = 0.9;
+      target.Spine = 0.2;
     }
     if (input.holding) {
       // Keeper with the ball in hand: arms forward, cradling it at chest height.
