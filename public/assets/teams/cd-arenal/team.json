@@ -1,0 +1,152 @@
+{
+  "format": "rabona-team",
+  "version": 1,
+  "id": "cd-arenal",
+  "name": "CD Arenal",
+  "short": "ARE",
+  "color": "#d62e88",
+  "color2": "#004280",
+  "color3": "#bbb144",
+  "logo": {
+    "file": "logo.svg",
+    "shape": "hexagon",
+    "symbol": "wave"
+  },
+  "kit": {
+    "pattern": "stripes",
+    "main": "#d62e88",
+    "second": "#004280",
+    "sleeves": "second",
+    "shorts": "#001b46",
+    "socks": "#060e26",
+    "boots": "#efa525",
+    "number": "#ffffff",
+    "keeper": "#f4c430",
+    "nameOnBack": false
+  },
+  "squad": [
+    {
+      "first": "Lucas",
+      "last": "Sánchez",
+      "shirtName": "",
+      "num": 1,
+      "pos": "GK",
+      "nationality": "Spain",
+      "face": {
+        "skin": 3,
+        "hair": 6,
+        "hc": 5,
+        "eyes": 2,
+        "ec": 0,
+        "brows": 0,
+        "nose": 1,
+        "mouth": 2,
+        "beard": 3,
+        "head": 3
+      },
+      "boots": 5
+    },
+    {
+      "first": "Unai",
+      "last": "Pastor",
+      "shirtName": "",
+      "num": 4,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 4,
+        "hc": 1,
+        "eyes": 1,
+        "ec": 2,
+        "brows": 3,
+        "nose": 3,
+        "mouth": 3,
+        "beard": 2,
+        "head": 0
+      },
+      "boots": 5
+    },
+    {
+      "first": "Luis",
+      "last": "Blanco",
+      "shirtName": "",
+      "num": 19,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 2,
+        "hair": 5,
+        "hc": 4,
+        "eyes": 1,
+        "ec": 3,
+        "brows": 2,
+        "nose": 1,
+        "mouth": 2,
+        "beard": 2,
+        "head": 3
+      },
+      "boots": 5
+    },
+    {
+      "first": "Ramón",
+      "last": "Ramírez",
+      "shirtName": "",
+      "num": 11,
+      "pos": "MID",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 3,
+        "hc": 4,
+        "eyes": 2,
+        "ec": 1,
+        "brows": 0,
+        "nose": 0,
+        "mouth": 1,
+        "beard": 4,
+        "head": 3
+      },
+      "boots": 5
+    },
+    {
+      "first": "Diego",
+      "last": "Navarro",
+      "shirtName": "",
+      "num": 9,
+      "pos": "FWD",
+      "nationality": "Spain",
+      "face": {
+        "skin": 2,
+        "hair": 2,
+        "hc": 0,
+        "eyes": 1,
+        "ec": 1,
+        "brows": 1,
+        "nose": 0,
+        "mouth": 0,
+        "beard": 1,
+        "head": 0
+      },
+      "boots": 5
+    }
+  ],
+  "away": {
+    "pattern": "stripes",
+    "main": "#ffd129",
+    "second": "#f56666",
+    "sleeves": "second",
+    "shorts": "#470a0a",
+    "socks": "#470a0a",
+    "number": "#470a0a"
+  },
+  "goalie": {
+    "pattern": "plain",
+    "main": "#f4c430",
+    "second": "#c79703",
+    "sleeves": "main",
+    "shorts": "#001b46",
+    "socks": "#f4c430",
+    "number": "#111111"
+  }
+}

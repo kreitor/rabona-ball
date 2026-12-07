@@ -23,6 +23,7 @@ import {
   drawPortrait,
   EYEC,
   FACE_RANGE,
+  facialHairColor,
   HAIRC,
   kitFromTeamFile,
   loadCrest,
@@ -97,6 +98,7 @@ const FACE_ROWS: {
   { field: 'hair', label: 'Hairstyle', names: OPT.hair },
   { field: 'hc', label: 'Hair colour', colors: HAIRC },
   { field: 'beard', label: 'Facial hair', names: OPT.beard },
+  { field: 'fc', label: 'Facial hair colour', colors: HAIRC },
 ];
 
 const esc = (t: string | number) =>
@@ -283,7 +285,7 @@ function freeNumber(squad: SquadPlayer[]): number {
 
 function randomFace(): Face {
   const face = {} as Face;
-  for (const key of Object.keys(FACE_RANGE) as (keyof Face)[]) {
+  for (const key of Object.keys(FACE_RANGE) as (keyof typeof FACE_RANGE)[]) {
     face[key] = Math.floor(Math.random() * FACE_RANGE[key]);
   }
   return face;
@@ -533,7 +535,114 @@ const select = (path: string, value: string, options: readonly (string | [string
     })
     .join('')}</select>`;
 const swatch = (path: string, value: string, title: string) =>
-  `<label class="tm-swatch" style="--c:${esc(value)}" title="${esc(title)}"><img src="${arrowIcon}" alt="" /><input type="color" data-bind="${path}" value="${esc(value)}" /></label>`;
+  `<button type="button" class="tm-swatch" data-swatch="${path}" style="--c:${esc(value)}" title="${esc(title)}" aria-label="${esc(title)}" aria-haspopup="true"><img src="${arrowIcon}" alt="" /></button>`;
+
+/**
+ * Kit and team colours come from this palette (the colours the teams use, grouped by hue), so
+ * new and edited teams stay in the same family. A colour a team already has that isn't here is
+ * offered too.
+ */
+const PALETTE = [
+  '#260d0d',
+  '#470a0a',
+  '#f56666',
+  '#c55f00',
+  '#ff8500',
+  '#f28c28',
+  '#eee5cf',
+  '#dacdac',
+  '#d19f00',
+  '#f4c430',
+  '#ffd129',
+  '#d7f33a',
+  '#a7c686',
+  '#066d2c',
+  '#004e11',
+  '#0f7b3e',
+  '#008d8b',
+  '#3d6868',
+  '#132d2d',
+  '#6fb5ea',
+  '#004280',
+  '#002b5e',
+  '#060e26',
+  '#282a67',
+  '#62268b',
+  '#d62e88',
+  '#e85d9a',
+  '#fcd7da',
+  '#111111',
+  '#2b2b2b',
+  '#a8a8a8',
+  '#d1d1d1',
+  '#f1f1f1',
+  '#ffffff',
+  '#ff8500',
+].filter((c, i, all) => all.indexOf(c) === i);
+
+/** The palette popover, opened from a colour pill. */
+const palette = document.createElement('div');
+palette.className = 'tm-palette';
+palette.hidden = true;
+palette.setAttribute('role', 'dialog');
+document.body.append(palette);
+let paletteFor: string | null = null;
+
+/** The value at a dotted path of the draft ("kit.main", "color2", ...). */
+function getPath(path: string): string {
+  let v: unknown = draft;
+  for (const k of path.split('.')) v = (v as Record<string, unknown>)[k];
+  return String(v);
+}
+
+function openPalette(button: HTMLElement): void {
+  const path = button.dataset.swatch!;
+  const current = getPath(path).toLowerCase();
+  const colors = PALETTE.includes(current) ? PALETTE : [...PALETTE, current];
+  paletteFor = path;
+  palette.innerHTML = colors
+    .map(
+      (c) =>
+        `<button type="button" data-color="${c}" style="--c:${c}" title="${c}"${c === current ? ' class="is-on"' : ''}></button>`,
+    )
+    .join('');
+  palette.hidden = false;
+  const r = button.getBoundingClientRect();
+  const w = palette.offsetWidth;
+  palette.style.left = `${Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - w - 8)}px`;
+  palette.style.top = `${window.scrollY + r.bottom + 8}px`;
+}
+
+function closePalette(): void {
+  palette.hidden = true;
+  paletteFor = null;
+}
+
+palette.addEventListener('click', (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-color]');
+  if (!el || !paletteFor || !draft) return;
+  const path = paletteFor;
+  closePalette();
+  remember(null);
+  typingIn = null;
+  setPath(path, el.dataset.color!);
+  const pill = app.querySelector<HTMLElement>(`[data-swatch="${path}"]`);
+  pill?.style.setProperty('--c', el.dataset.color!);
+  focusKit(kitOf(path));
+  status = '';
+  updateLogo();
+  updatePreview();
+  refreshStatus();
+});
+document.addEventListener('mousedown', (e) => {
+  if (
+    !palette.hidden &&
+    !palette.contains(e.target as Node) &&
+    !(e.target as HTMLElement).closest('[data-swatch]')
+  ) {
+    closePalette();
+  }
+});
 const divider = (icon: string, title: string, style = '') =>
   `<div class="tm-divider"><img src="${icon}" alt=""${style ? ` style="${style}"` : ''} /><h2>${esc(title)}</h2><i></i></div>`;
 
@@ -739,7 +848,7 @@ function renderPlayer(): void {
                       dot(
                         `data-field="${r.field}" data-value="${i}"`,
                         c,
-                        p.face[r.field] === i,
+                        (r.field === 'fc' ? facialHairColor(p.face) : p.face[r.field]) === i,
                         `${r.label} ${i + 1}`,
                       ),
                     )
@@ -879,7 +988,6 @@ app.addEventListener('input', (e) => {
   }
   setPath(path, value);
   // Light updates while typing or picking a colour (no re-render, so the focus stays put).
-  if (input.type === 'color') input.parentElement!.style.setProperty('--c', input.value);
   focusKit(kitOf(path));
   const p = draft.squad[playerIndex];
   const crumb =
@@ -913,6 +1021,12 @@ app.addEventListener('change', (e) => {
 app.addEventListener('click', (e) => {
   const target = e.target as HTMLElement;
   if (screen === 'teams' || screen === 'players') return void listClick(target);
+  const pill = target.closest<HTMLElement>('[data-swatch]');
+  if (pill) {
+    if (paletteFor === pill.dataset.swatch) closePalette();
+    else openPalette(pill);
+    return;
+  }
   if (target.closest('[data-kit]') && !target.closest('[data-bind]')) {
     focusKit((target.closest('[data-kit]') as HTMLElement).dataset.kit as KitKey);
     updatePreview();
@@ -1021,6 +1135,7 @@ app.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !palette.hidden) return closePalette();
   if ((screen === 'team' || screen === 'player') && (e.metaKey || e.ctrlKey) && e.key === 's') {
     e.preventDefault();
     void save();

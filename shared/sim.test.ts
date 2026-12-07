@@ -148,12 +148,13 @@ describe('controls: attacking', () => {
       for (let i = 0; i < 400 && s.ball.pos.x < CONFIG.field.length / 2; i++) stepMatch(s, NO_INPUT, SIM_DT);
       return { y: s.ball.pos.y, want: S.minHeight + (S.maxHeight - S.minHeight) * power ** S.heightCurve };
     };
-    // Full power goes in under the bar from anywhere, even the other goal line.
-    for (const from of [-14, -8, 0, 6, 11]) {
+    // Full power from close range goes in under the bar...
+    for (const from of [6, 11]) {
       const { y } = heightAtGoal(1.1, from);
       expect(y).toBeGreaterThan(1.3);
       expect(y).toBeLessThan(CONFIG.field.goal.height - r);
     }
+    // (From distance the shooting error changes the height too: see 'shooting error'.)
     let last = -1;
     for (const charge of [0.15, 0.5, 0.8]) {
       for (const from of [4, 9]) {
@@ -876,6 +877,15 @@ describe('fouls', () => {
     expect(slider.sentOff).toBe(true);
     expect(s.controlled).not.toBe(slider.id);
     expect(s.players[s.controlled].team).toBe('home');
+    // Walks off to the halfway line on the near side, then is gone.
+    expect(slider.leaving).toBe(true);
+    let t = 0;
+    while (slider.leaving && t < 15) {
+      run(s, NO_INPUT, 0.1);
+      t += 0.1;
+      if (slider.leaving) expect(s.ballOwner).not.toBe(slider.id); // out of play on the way
+    }
+    expect(slider.leaving).toBe(false);
     expect(Math.abs(slider.pos.z)).toBeGreaterThan(CONFIG.field.width / 2);
     resetKickoff(s);
     expect(slider.sentOff).toBe(true);
@@ -1130,7 +1140,7 @@ describe('kick direction', () => {
       [-1, 0],
       [1, 1],
     ]) {
-      expect(Math.abs(shotCrossing(-2, 4, mx, mz))).toBeLessThan(G);
+      expect(Math.abs(shotCrossing(7, 4, mx, mz))).toBeLessThan(G); // close in: no shooting error
     }
   });
 
@@ -1326,5 +1336,55 @@ describe('pass strength', () => {
       expect(v).toBeGreaterThan(CONFIG.kick.pass.arriveSpeed - 0.6);
       expect(v).toBeLessThan(CONFIG.control.pickupMaxSpeed);
     }
+  });
+});
+
+describe('passing on the run', () => {
+  it('a pass played while sprinting leaves the passer behind (they do not run onto it)', () => {
+    const s = createMatch('5v5', { fouls: false });
+    const me = humanPlayer(s);
+    for (const p of s.players) if (p !== me) p.pos.z = p.team === 'away' ? -8.5 : 8; // clear the way
+    me.pos.x = -10;
+    me.pos.z = 0;
+    me.facing = 0;
+    s.ball.pos.x = me.pos.x + 0.6;
+    s.ball.pos.z = 0;
+    s.ballOwner = me.id;
+    s.possession = 'home';
+    run(s, press({ moveX: 1, sprint: true }), 0.75); // up to full speed with the ball
+    expect(s.ballOwner).toBe(me.id);
+    run(s, press({ moveX: 1, sprint: true, primary: true }), SIM_DT * 3);
+    run(s, press({ moveX: 1, sprint: true }), 1);
+    expect(s.ballOwner).not.toBe(me.id);
+    expect(s.ball.pos.x - me.pos.x).toBeGreaterThan(1.5);
+  });
+});
+
+describe('shooting error', () => {
+  /** Where a full-power shot from (x, z) straight at goal crosses the goal line (z), or null. */
+  function crossing(x: number, z: number): number | null {
+    const s = setup(x);
+    const me = humanPlayer(s);
+    me.pos.z = z;
+    s.ball.pos.z = z;
+    run(s, press({ shoot: true }), CONFIG.kick.maxChargeTime);
+    run(s, NO_INPUT, SIM_DT);
+    for (let i = 0; i < 400 && s.ball.pos.x < CONFIG.field.length / 2; i++) stepMatch(s, NO_INPUT, SIM_DT);
+    return s.ball.pos.x >= CONFIG.field.length / 2 ? s.ball.pos.z : null;
+  }
+  const onTarget = (zz: number | null) => zz !== null && Math.abs(zz) < CONFIG.field.goal.width / 2;
+
+  it('long shots often miss; close shots rarely do', () => {
+    const spots = Array.from({ length: 24 }, (_, i) => -2 + (i % 6) * 0.8 - (i > 11 ? 0.37 : 0));
+    const long = spots.map((z, i) => onTarget(crossing(-10 + (i % 3) * 0.31, z * 0.5)));
+    const close = spots.map((z, i) => onTarget(crossing(8 + (i % 3) * 0.31, z * 0.3)));
+    const rate = (a: boolean[]) => a.filter(Boolean).length / a.length;
+    expect(rate(long)).toBeLessThan(0.85);
+    expect(rate(long)).toBeGreaterThan(0.15);
+    expect(rate(close)).toBeGreaterThan(0.9);
+  });
+
+  it('is deterministic: the same shot from the same spot goes the same way', () => {
+    expect(crossing(-6, 1.234)).toBe(crossing(-6, 1.234));
   });
 });

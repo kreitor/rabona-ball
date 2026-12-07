@@ -27,7 +27,7 @@ npm run build      # production bundle in dist/
 | Q                                          | —                                                         | Change player (to the teammate nearest the ball)                               |
 | X / D with the ball in your keeper's hands | Throw to a teammate / kick long (must release within 6 s) |                                                                                |
 | Esc / P / gamepad Start                    | Pause                                                     | Pause                                                                          |
-| C during your team's goal celebration      | My Player's celebration                                   | —                                                                              |
+| C during your team's goal celebration      | Celebration (the player you control)                      | —                                                                              |
 
 Gamepad buttons are mapped in `CONFIG.input.gamepad`. The ball is gently "magnetised" to the
 player controlling it: you gain control by picking up a nearby slow ball, intercepting a pass or
@@ -37,12 +37,22 @@ toward the arrows that pokes the ball away and takes it (never a foul; `CONFIG.t
 
 Passes are "magnetised" to teammates too: a pass or high pass goes to the teammate nearest the
 direction of the arrows (or the way you face), within 40° either side, played ahead of them if
-they're running, and struck just hard enough to reach them at an easy pace to control; with nobody to pass to, it's a soft pass that rolls about 9 m (`CONFIG.kick.assist`). A white ring
+they're running, and struck just hard enough to reach them at an easy pace to control; with nobody to pass to, it's a soft pass that rolls about 9 m. A pass always leaves at least
+3 m/s faster than you're running its way, so you never run onto your own pass
+(`CONFIG.kick.pass`, `CONFIG.kick.assist`). A white ring
 under a teammate shows who it would go to. With nobody that way, it goes along the arrows. Shots
 always go at the goal you attack: the arrows choose the spot (pointing at the goal follows that
 line; up/down picks that side), and a full-power shot can stray just wide of a post. Power
 also sets the height: a light shot is a low drive, a full-power one arrives near the top of the
-goal, from any distance (`CONFIG.kick.shot`). Full power takes 0.72 s of holding A.
+goal (`CONFIG.kick.shot`). Full power takes 0.72 s of holding A.
+
+Shots aren't perfect: past about 9 m from goal the direction strays by up to 0.5° per extra metre
+(10° at most) and the height by up to 25%, plus a little more at full power. Close-range shots
+go where you aim; long shots often miss (`CONFIG.kick.shot.error`; deterministic, seeded by
+where the shot is taken).
+
+The ball is lively: it bounces off the ground, walls and posts like a rubber ball
+(`CONFIG.ball`, `CONFIG.field`).
 
 ## Final whistle
 
@@ -61,7 +71,7 @@ A slide that hits an opponent before it has played the ball is a foul (`shared/f
 - Light contact: the player stumbles and loses pace. No card.
 - Harder contact knocks the player down. The harder the hit, the longer they stay down, and they lose the ball.
 - **Yellow:** a foul that knocks a player down, with severity ≥ `yellowSeverity`. A second yellow is a red.
-- **Red:** a foul on a player who is off the ball, or excessive force (≥ `redSeverity`) from a slide that wasn't aimed at the ball. The player is sent off for the rest of the match (a red marker on the team's scoreboard box).
+- **Red:** a foul on a player who is off the ball, or excessive force (≥ `redSeverity`) from a slide that wasn't aimed at the ball. The player is sent off for the rest of the match (a red marker on the team's scoreboard box): out of play at once, they walk off to the halfway line on the near touchline and fade away there.
 
 A foul that knocks a player down or earns a card stops play (light contact plays on). The decision
 (card and offender) shows in the ref zone, top right. Then (`CONFIG.setPiece`):
@@ -104,7 +114,7 @@ of its logo, with **KICK OFF**, **SETTINGS**, **KITS** and **BACK**. The last pi
 **KITS** shows both players full length with **HOME** / **AWAY** under each (left/right change
 it, up/down pick the side); **APPLY** keeps the choice. Until you choose, the away team switches to
 its away kit when the two shirts look alike. Teams made in Pitchside wear their logo on the left
-chest (the two Kit Room pack teams have baked textures, so no badge).
+chest.
 
 **SETTINGS** (main menu, QUICK GAME, and the pause screen) has four switches, kept in localStorage
 (`rabona-ball:settings`):
@@ -144,21 +154,22 @@ A saved My Player joins your team in every match: they take the formation slot f
 (the only player in Solo, in admin free roam), wear their number (a teammate with the same number swaps), and the HUD
 shows their name. They are built at runtime from the settings by `client/player/`, a TypeScript
 port of Kit Room's sculpted body, face options and texture painter (`tools/kit-room.html`), with
-the same joint names, so the usual animation works. Everyone else keeps their Kit Room pack.
+the same joint names, so the usual animation works.
 
-When your team scores, press **C** during the goal celebration to play My Player's celebration
-once (arms up, knee slide, airplane or point to the sky). It is animation only; the sim never
-sees it.
+When your team scores, press **C** during the goal celebration (3 s) and the player you control,
+usually the scorer, celebrates once in My Player's chosen style (arms up, knee slide, airplane or
+point to the sky; arms up without a saved My Player). It is animation only; the sim never sees it.
 
 ## Teams
 
-`public/assets/teams/` holds five more teams: UD Valdeluz, Racing Montesol, CF Torrealba,
-SD Pinarejo and Atlético Miramar (`index.json` lists their ids). Each `team.json` has the kit
+`public/assets/teams/` holds every team: CD Arenal, Real Altozano, UD Valdeluz, Racing Montesol,
+CF Torrealba, SD Pinarejo, Atlético Miramar and CF Stabro (`index.json` lists their ids; the first
+two play when no teams have been picked yet). Each `team.json` has the kit
 (same fields as Kit Room's kit.json, so `kitFromTeamFile` reads it), a simple `logo.svg` and a
 squad of 5 in formation order (keeper, defender, defender, midfielder, forward) with names,
 numbers, nationality, faces and boots. Players are built at runtime with `lookForSquad` and
-`BuiltPlayer`, so a team needs no .glb files. They can be picked in QUICK GAME alongside
-CD Arenal and Real Altozano (`client/teams.ts`). To see every squad, run `npm run dev` and open
+`BuiltPlayer`, so a team needs no .glb files. All of them can be picked in QUICK GAME
+(`client/teams.ts`). To see every squad, run `npm run dev` and open
 `/tools/teams.html`.
 
 ## CI and demo deploys
@@ -189,6 +200,8 @@ The team editor:
 - **Details:** name, abbreviation (3 letters, shown on the HUD) and the folder id (fixed once
   saved).
 - **Identity:** the three team colours (the first is the HUD colour), the logo shape and symbol.
+  Every colour (team and kit) is picked from a palette of the colours the teams use, grouped by
+  hue (`PALETTE` in `client/pitchside.ts`), so new teams stay in the same family.
   The standard teams use the logos from the Figma team sheets (shape "Custom"), which Pitchside
   never redraws. Pick a shape to switch to a drawn logo, which updates live and is written on save.
 - **Kit:** HOME / AWAY / GOALIE tabs, one kit at a time: pattern, sleeves and the shirt, second,
@@ -208,8 +221,10 @@ Home, Away or Goalie under it); drag to turn. **Undo** steps back through your c
 
 Save writes `<id>/team.json` (and `logo.svg`) and adds new teams to `index.json`; delete removes the
 folder. Warnings flag teams the game can't use (fewer than five players, no keeper first, repeated
-numbers). The saving API (`tools/pitchside-api.ts`) only exists on the dev server. CD Arenal and
-Real Altozano are Kit Room `.glb` packs, so they are made in Kit Room rather than here.
+numbers). The saving API (`tools/pitchside-api.ts`) only exists on the dev server. Every team,
+CD Arenal and Real Altozano included, is a team file, so whatever you save here is what the game
+plays (after a deploy, on the live site). The original Kit Room `.glb` packs of those two
+(`public/assets/players/`) are only a fallback if the team files can't load.
 
 ## Layout
 
@@ -228,7 +243,7 @@ Real Altozano are Kit Room `.glb` packs, so they are made in Kit Room rather tha
   - `quick-game.ts`: QUICK GAME team selection, the teams-selected screen and KITS
   - `settings.ts`: SETTINGS (game mode, fouls, cards, sound)
   - `admin.ts`: the admin panel (`?admin`): free roam and set pieces
-  - `teams.ts`: every pickable team (the .glb pack teams and the team.json teams)
+  - `teams.ts`: every pickable team (from the team.json files)
   - `pitchside.ts`: Pitchside, the teams and players tool (`tools/pitchside.html`, dev server only)
   - `player/`: My Player built at runtime (Kit Room's body, face builder and texture painter, ported)
 - `tools/kit-room.html`: Kit Room, the standalone tool that makes the player packs in `public/assets/players/`

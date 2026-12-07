@@ -1,4 +1,4 @@
-import { FACE_RANGE, PRESETS, type Face } from './face';
+import { FACE_RANGE, HAIRC, PRESETS, type Face } from './face';
 
 export type Position = 'GK' | 'DEF' | 'MID' | 'FWD';
 export const POSITIONS: Position[] = ['GK', 'DEF', 'MID', 'FWD'];
@@ -163,10 +163,13 @@ export function sanitize(data: unknown): MyPlayer | null {
   const int = (v: unknown, n: number, fallback: number) =>
     Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? (v as number) : fallback;
 
-  const face = { ...base.face };
-  for (const key of Object.keys(FACE_RANGE) as (keyof Face)[]) {
+  const face: Face = { ...base.face };
+  for (const key of Object.keys(FACE_RANGE) as (keyof typeof FACE_RANGE)[]) {
     face[key] = int(d.face?.[key], FACE_RANGE[key], base.face[key]);
   }
+  const fc = int(d.face?.fc, HAIRC.length, -1);
+  if (fc >= 0) face.fc = fc;
+  else delete face.fc;
   const num = Number(p.num);
   const celebration = d.style?.celebration;
   return {

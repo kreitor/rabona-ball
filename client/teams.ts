@@ -20,8 +20,9 @@ import { logoDataUrl } from './player/logo';
 import { displayName, type PlayerModelLibrary } from './players';
 
 /**
- * Every team you can pick in QUICK GAME: the two original teams (Kit Room .glb packs, see
- * CONFIG.teams) and the teams in public/assets/teams (built at runtime from their team.json).
+ * Every team you can pick in QUICK GAME: the teams in public/assets/teams, built at runtime from
+ * their team.json (edited in Pitchside). The two original Kit Room .glb packs (CONFIG.teams) are
+ * only a fallback.
  */
 
 /** One player of a team, by formation slot: a .glb pack, or a squad entry built at runtime. */
@@ -110,14 +111,19 @@ async function fileTeam(id: string): Promise<MatchTeam> {
 }
 
 let all: Promise<MatchTeam[]> | null = null;
-/** All teams, the two original ones first. A team that fails to load is left out. */
+/**
+ * All teams, from public/assets/teams (index.json order; CD Arenal and Real Altozano first, so
+ * edits made in Pitchside show up in the game). A team that fails to load is left out; if none
+ * load, the two original Kit Room packs (CONFIG.teams) are used instead.
+ */
 export function loadTeams(): Promise<MatchTeam[]> {
   all ??= (async () => {
     const ids = await loadTeamIds().catch(() => [] as string[]);
-    const loaded = await Promise.allSettled([packTeam('home'), packTeam('away'), ...ids.map(fileTeam)]);
+    const loaded = await Promise.allSettled(ids.map(fileTeam));
     const teams = loaded.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
     for (const r of loaded) if (r.status === 'rejected') console.warn('A team failed to load.', r.reason);
-    return teams;
+    if (teams.length >= 2) return teams;
+    return [...teams, await packTeam('home'), await packTeam('away')];
   })();
   return all;
 }

@@ -3,7 +3,7 @@ import { goalSide, stepBall } from './ball';
 import { collideSphereCapsule } from './collide';
 import { CONFIG } from './config';
 import { giveControl, onBodyContact, updateBallControl } from './control';
-import { detectFouls, parkOffPitch } from './foul';
+import { detectFouls, parkOffPitch, walkOff } from './foul';
 import { awardSetPiece, endSetPiece, holdOffBall, setPieceInput, stepSetPiece, takerSpot } from './setpiece';
 import {
   diveBody,
@@ -182,7 +182,10 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
 
   // ---- players (human input or AI)
   for (const p of players) {
-    if (p.sentOff) continue;
+    if (p.sentOff) {
+      if (p.leaving) walkOff(p, dt);
+      continue;
+    }
     // (state.setPiece, not `setPiece`: it ends mid-loop when the taker kicks; the rest wait a step.)
     const cmd = state.setPiece
       ? setPieceInput(state, p, input)

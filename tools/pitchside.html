@@ -517,6 +517,36 @@
         opacity: 0;
         cursor: pointer;
       }
+      /* The colour palette (client/pitchside.ts PALETTE), under the pill that opened it. */
+      .tm-palette {
+        position: absolute;
+        z-index: 20;
+        display: grid;
+        grid-template-columns: repeat(6, 32px);
+        gap: 8px;
+        padding: 12px;
+        background: #1a202b;
+        border: 3px solid var(--field-line);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      }
+      .tm-palette[hidden] {
+        display: none;
+      }
+      .tm-palette button {
+        width: 32px;
+        height: 24px;
+        border: 2px solid transparent;
+        border-radius: 40px;
+        background: var(--c);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+      }
+      .tm-palette button:hover {
+        border-color: rgba(255, 255, 255, 0.6);
+      }
+      .tm-palette button.is-on {
+        border-color: var(--bg);
+        box-shadow: 0 0 0 2px #fff;
+      }
       .tm-identity {
         display: flex;
         align-items: center;

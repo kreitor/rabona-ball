@@ -1,3 +1,4 @@
+import { hash01 } from './ai';
 import { CONFIG } from './config';
 import { clamp, DEG2RAD, lerp, turnToward, vec3 } from './math';
 import {
@@ -59,6 +60,7 @@ export function createPlayer(spec: PlayerSpec): PlayerState {
     tackleDirZ: 0,
     tackleHit: false,
     sinceTap: 99,
+    leaving: false,
     fallTimer: 0,
     fallDirX: 1,
     fallDirZ: 0,
@@ -293,10 +295,15 @@ function kick(
   // Ground pass: how far it has to roll, and how fast it should get there.
   let passDistance: number = K.pass.freeDistance;
   let passArrive: number = K.pass.freeSpeed;
+  let liftError = 0;
   if (kind === 'shot') {
     const aim = shotDirection(p, ball, move, power);
-    dirX = aim.x;
-    dirZ = aim.z;
+    const miss = shotError(p, ball, power);
+    const c = Math.cos(miss.yaw);
+    const s = Math.sin(miss.yaw);
+    dirX = aim.x * c - aim.z * s;
+    dirZ = aim.x * s + aim.z * c;
+    liftError = miss.lift;
   } else {
     if (move.mag > P.turnInputThreshold) {
       dirX = move.x / move.mag;
@@ -323,8 +330,11 @@ function kick(
   let horizontal: number;
   let vy: number;
   if (kind === 'pass') {
-    // The run-up adds pace too, so strike it that much softer.
-    horizontal = Math.max(1, rollSpeedFor(passDistance, passArrive) - runUp);
+    // Fast enough to reach its target (or roll its free distance), and to leave the passer behind;
+    // the run-up adds pace too, so strike it that much softer.
+    const forward = Math.max(0, p.vel.x * dirX + p.vel.z * dirZ);
+    const total = Math.max(rollSpeedFor(passDistance, passArrive), forward + K.pass.outpace);
+    horizontal = Math.max(1, Math.min(total, K.pass.maxSpeed) - runUp);
     vy = K.pass.lift;
   } else if (kind === 'lob') {
     const lift = K.lob.liftDeg * DEG2RAD;
@@ -332,7 +342,7 @@ function kick(
     vy = K.lob.speed * Math.sin(lift);
   } else {
     horizontal = lerp(K.shot.minSpeed, K.shot.maxSpeed, power);
-    vy = shotLift(p, ball, horizontal + runUp, power);
+    vy = shotLift(p, ball, horizontal + runUp, power) * (1 + liftError);
   }
 
   ball.vel.x = dirX * (horizontal + runUp);
@@ -340,6 +350,25 @@ function kick(
   ball.vel.y = vy;
   p.kickCooldown = K.cooldown;
   p.controlLockout = CONFIG.control.kickLockout;
+}
+
+/**
+ * How far a shot strays (CONFIG.kick.shot.error): a direction error in radians and a fraction of
+ * the lift, both growing with the distance to goal (and the direction with power). Seeded by the
+ * spot the shot is taken from, so the sim stays deterministic.
+ */
+export function shotError(p: PlayerState, ball: BallState, power: number): { yaw: number; lift: number } {
+  const E = K.shot.error;
+  const goalX = (p.team === 'home' ? 1 : -1) * (F.length / 2);
+  const d = Math.hypot(goalX - ball.pos.x, ball.pos.z);
+  const far = Math.max(0, d - E.freeDistance);
+  const deg = Math.min(E.maxDeg, far * E.degPerMeter) + E.powerDeg * power * power;
+  const lift = Math.min(E.maxLift, far * E.liftPerMeter);
+  const ax = Math.round(ball.pos.x * 1000) + p.id * 7919;
+  const az = Math.round(ball.pos.z * 1000);
+  const r1 = hash01(ax, az) * 2 - 1;
+  const r2 = hash01(az + 31, ax - 17) * 2 - 1;
+  return { yaw: r1 * deg * DEG2RAD, lift: r2 * lift };
 }
 
 /**

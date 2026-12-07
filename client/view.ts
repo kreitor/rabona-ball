@@ -12,6 +12,7 @@ import {
   isSliding,
   isTackling,
   passTarget,
+  SENT_OFF_EXIT,
   lerp,
   lerpAngle,
   vec3,
@@ -35,6 +36,8 @@ import { buildSlot, slotName, type MatchTeam, type TeamSlot } from './teams';
 
 const B = CONFIG.ball;
 const P = CONFIG.player;
+/** A sent-off player fades out over this many metres before the exit. */
+const FADE_DISTANCE = 2.5;
 const R = CONFIG.render;
 
 /** The subset of sim state needed to interpolate a frame. */
@@ -78,6 +81,9 @@ class PlayerView {
   private readonly placeholder = new THREE.Group();
   private readonly ownMaterials: THREE.Material[] = [];
   private disposed = false;
+  /** Opacity (1: solid). Fading clones the materials first, as pack materials are shared. */
+  private fade = 1;
+  private fadeMaterials: THREE.Material[] | null = null;
   private disposeModel: (() => void) | undefined;
   private readonly lastPos = new THREE.Vector3();
   private hasLastPos = false;
@@ -187,6 +193,32 @@ class PlayerView {
     });
   }
 
+  /** Fade the whole player (a sent-off player leaving the pitch). */
+  setFade(alpha: number): void {
+    if (alpha === this.fade) return;
+    this.fade = alpha;
+    if (!this.fadeMaterials) {
+      if (alpha >= 1) return;
+      this.fadeMaterials = [];
+      this.root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const clone = (m: THREE.Material) => {
+          const c = m.clone();
+          c.transparent = true;
+          this.fadeMaterials!.push(c);
+          this.ownMaterials.push(c);
+          return c;
+        };
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(clone) : clone(mesh.material);
+      });
+    }
+    for (const m of this.fadeMaterials) m.opacity = alpha;
+    this.root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = alpha > 0.5;
+    });
+  }
+
   dispose(): void {
     this.disposed = true;
     for (const m of this.ownMaterials) m.dispose(); // pack materials are shared between players
@@ -273,8 +305,14 @@ export class MatchView {
 
     curr.players.forEach((p, i) => {
       const view = this.players[i];
-      view.root.visible = !p.sentOff;
-      if (p.sentOff) return;
+      // Sent off: shown while walking off, fading over the last few steps to the exit.
+      view.root.visible = !p.sentOff || p.leaving;
+      if (p.sentOff && !p.leaving) return;
+      view.setFade(
+        p.leaving
+          ? Math.min(1, Math.hypot(SENT_OFF_EXIT.x - p.pos.x, SENT_OFF_EXIT.z - p.pos.z) / FADE_DISTANCE)
+          : 1,
+      );
       const from = prev.players[i] ?? { pos: p.pos, facing: p.facing };
       view.root.position.set(lerp(from.pos.x, p.pos.x, alpha), 0, lerp(from.pos.z, p.pos.z, alpha));
       // facing angle a points along (cos a, sin a) in XZ; three's rotation.y is the opposite sense.

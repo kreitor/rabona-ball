@@ -730,7 +730,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 24px 24px 116px; /* room under the pinned actions */
+  padding: 24px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
@@ -758,22 +758,242 @@ body {
   text-box: trim-both cap alphabetic;
 }
 
-.cz-menu {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  padding: 12px;
+.cz-title {
+  justify-content: space-between;
 }
-.cz-group {
+.cz-title-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.cz-save {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 20px 0 12px;
+  border: 0;
+  background: var(--hud-paper);
+  color: #202a35 !important;
+  font-size: 18px !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cz-save img {
+  display: block;
+}
+.cz-save span,
+.cz-status {
+  text-box: trim-both cap alphabetic;
+}
+.cz-title-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.cz-status {
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+/* Cards (Figma: #11151c, 20px padding): DETAILS, APPEARANCE, STYLE. */
+.cz-card {
   display: flex;
   flex-direction: column;
+  gap: 20px;
+  padding: 20px;
+  background: #11151c;
+}
+.cz-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cz-heading img {
+  display: block;
+}
+/* The Figma icons are white at 60% opacity; a reused black one is made to match. */
+.cz-heading img[data-tone='black'] {
+  filter: invert(1);
+  opacity: 0.6;
+}
+.cz-heading span {
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.65;
+  text-box: trim-both cap alphabetic;
+}
+.cz-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+.cz-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 8px 0;
+}
+.cz-field-label {
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-box: trim-both cap alphabetic;
+}
+.cz-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 3px solid #1e2130;
+  border-radius: 0;
+  background: rgba(32, 42, 53, 0.3);
+  color: var(--hud-paper);
+  font: inherit;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  outline: none;
+}
+.cz-input:focus {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.cz-input::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+select.cz-input {
+  appearance: none;
+  padding-right: 40px;
+  cursor: pointer;
+  background:
+    url('/client/icons/arrow-down-s-fill.svg') no-repeat right 12px center / 24px 24px,
+    rgba(32, 42, 53, 0.3);
+}
+select.cz-input option {
+  background: #1a202b;
+}
+/* NUMBER: a 120px stepper, ◂ 1 ▸. */
+.cz-stepper {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 120px;
+  height: 44px;
+  padding: 0 8px;
+  border: 3px solid #1e2130;
+  background: rgba(32, 42, 53, 0.3);
+}
+.cz-stepper button {
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.cz-stepper button img {
+  display: block;
+}
+.cz-stepper button[data-step='-1'] img {
+  transform: scaleX(-1); /* the ▸ arrow, mirrored */
+}
+.cz-stepper button:disabled {
+  cursor: default;
+}
+.cz-stepper button:disabled img {
+  opacity: 0.25;
+}
+.cz-stepper input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  text-align: center;
+  outline: none;
+  appearance: textfield;
+}
+.cz-stepper input::-webkit-inner-spin-button,
+.cz-stepper input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* Segmented switches (Figma "Defaults"): POSITION and the APPEARANCE tabs. */
+.cz-segments {
+  align-self: flex-start;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 3px solid #1e2130;
+  background: rgba(32, 42, 53, 0.3);
+}
+.cz-segments button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 8px 12px;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cz-segments button span {
+  opacity: 0.7;
+  text-box: trim-both cap alphabetic;
+}
+.cz-segments button img {
+  display: block;
+}
+.cz-segments button .on,
+.cz-segments button.is-on .off {
+  display: none;
+}
+.cz-segments button.is-on .on {
+  display: block;
+}
+.cz-segments button.is-on {
+  background: var(--hud-paper);
+  color: #202a35;
+}
+.cz-segments button.is-on span {
+  opacity: 1;
+}
+.cz-segments button:not(.is-on):hover span {
+  opacity: 1;
+}
+/* Position dots (Figma "Position coloring"): pale when off, strong when on. */
+.cz-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+.is-on > .cz-dot {
+  background: var(--dot-on);
+}
+
+/* APPEARANCE / STYLE: titled rows of options. */
+.cz-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.cz-rows[hidden] {
+  display: none;
 }
 .cz-item {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 8px 12px;
+  padding: 8px 4px;
 }
 .cz-label {
   margin: 0;
@@ -821,72 +1041,6 @@ body {
   background: var(--c);
 }
 
-.cz-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 8px;
-}
-.cz-divider img {
-  display: block;
-  flex: none;
-}
-/* The Figma icons are white at 60% opacity; the reused (black) ones are made to match. */
-.cz-divider img[data-tone='black'] {
-  filter: invert(1);
-  opacity: 0.6;
-}
-.cz-divider span {
-  font-size: 18px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.65;
-  text-box: trim-both cap alphabetic;
-}
-.cz-divider i {
-  flex: 1;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.2);
-}
-
-/* Player details and style: not in the design; built from its buttons and labels. */
-.cz-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 12px;
-}
-.cz-field {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.cz-field--wide {
-  grid-column: 1 / -1;
-}
-.cz-field input,
-.cz-field select {
-  height: 44px;
-  padding: 0 12px;
-  border: 3px solid var(--cz-stroke);
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 18px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.cz-field input:focus,
-.cz-field select:focus {
-  border-color: var(--hud-paper);
-  outline: none;
-}
-.cz-field input::placeholder {
-  color: rgba(255, 255, 255, 0.35);
-}
-.cz-field select option {
-  background: var(--cz-bg);
-}
 .cz-chip {
   height: 44px;
   padding: 0 20px;
@@ -903,51 +1057,6 @@ body {
   border-color: var(--hud-paper);
   background: var(--hud-paper);
   color: var(--hud-panel);
-}
-
-.cz-actions {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 24px;
-  background: linear-gradient(to bottom, rgba(10, 12, 17, 0), var(--cz-bg) 50%);
-  -webkit-backdrop-filter: blur(7px); /* Safari; must come first or the minifier drops the standard one */
-  backdrop-filter: blur(7px);
-}
-.cz-button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 44px;
-  padding: 0 20px 0 12px;
-  border: 3px solid var(--cz-stroke);
-  background: none;
-  font-size: 18px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.cz-button img {
-  display: block;
-  flex: none;
-}
-.cz-button--save {
-  padding-left: 15px; /* no stroke: design padding is 12px plus the 3px the stroke takes elsewhere */
-  padding-right: 23px;
-  border: 0;
-  background: var(--hud-paper);
-  color: var(--hud-panel) !important;
-}
-.cz-status {
-  margin-left: 6px;
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.6;
 }
 
 .cz-stage {

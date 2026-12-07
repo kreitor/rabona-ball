@@ -28,7 +28,7 @@ import { loadMyPlayer, type MyPlayer } from './player';
 import { PlayerModelLibrary } from './players';
 import { QuickGame } from './quick-game';
 import { SettingsScreen, type GameSettings } from './settings';
-import { slotName, SOLO_SLOT, type MatchTeam } from './teams';
+import { kitsFor, loadTeams, slotName, SOLO_SLOT, type MatchTeam } from './teams';
 import { captureSnapshot, createSnapshot, MatchView } from './view';
 
 const R = CONFIG.render;
@@ -137,7 +137,8 @@ function applyMyPlayer(s: MatchState): void {
   hud.refreshPlayer();
 }
 
-// My Player's celebration: once per goal by your team, during the goal celebration.
+// C: a celebration, once per goal by your team, during the goal celebration. The player you
+// control celebrates (usually the scorer), in My Player's chosen style (arms up without one).
 window.addEventListener('keydown', (e) => {
   if (
     !(CONFIG.input.celebrate as readonly string[]).includes(e.code) ||
@@ -146,9 +147,9 @@ window.addEventListener('keydown', (e) => {
     menu.isOpen
   )
     return;
-  if (state.phase !== 'goal' || !celebrationReady || !myPlayer || myPlayerId === null) return;
+  if (state.phase !== 'goal' || !celebrationReady) return;
   celebrationReady = false;
-  view.celebrate(myPlayerId, myPlayer.style.celebration);
+  view.celebrate(state.controlled, myPlayer?.style.celebration ?? 'armsUp');
 });
 
 const customize = new CustomizeMenu(
@@ -175,16 +176,27 @@ const menu = new MainMenu({
   },
 });
 
-/** The teams picked in QUICK GAME (null until the first one: the CONFIG.teams packs). */
+/** The teams playing (null until picked: the CONFIG.teams packs). */
 let teams: Record<Team, MatchTeam> | null = null;
+
+function useTeams(picked: Record<Team, MatchTeam>): void {
+  teams = picked;
+  view.setTeams(picked);
+  hud.setTeams(picked);
+  const featured = picked.away.slots[SOLO_SLOT];
+  hud.setAwayPlayer(featured.number, slotName(featured, library));
+}
+
+// Until teams are picked in QUICK GAME: the first two team files (CD Arenal v Real Altozano, as
+// edited in Pitchside), so admin free roam plays them too.
+void loadTeams().then((all) => {
+  if (!teams && all.length >= 2) useTeams(kitsFor({ home: all[0], away: all[1] }));
+});
+
 const quickGame = new QuickGame(
   {
     kickOff: (picked) => {
-      teams = picked;
-      view.setTeams(picked);
-      hud.setTeams(picked);
-      const featured = picked.away.slots[SOLO_SLOT];
-      hud.setAwayPlayer(featured.number, slotName(featured, library));
+      useTeams(picked);
       startMatch(settings.values.mode);
     },
     back: () => menu.show(),

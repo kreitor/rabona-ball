@@ -17,6 +17,8 @@ export interface Face {
   /** Facial hair. */
   beard: number;
   head: number;
+  /** Facial hair colour (index into HAIRC); unset, it matches the hair. */
+  fc?: number;
 }
 
 export const SKIN = ['#f1c9a5', '#e2b08a', '#c98d6a', '#a86b4a', '#7d4b33', '#4f2f22'];
@@ -41,8 +43,8 @@ export const HEAD_SHAPES = [
   { w: 1.07, j: 0.12, c: 0.85 },
 ];
 
-/** How many choices each face field has. */
-export const FACE_RANGE: Record<keyof Face, number> = {
+/** How many choices each face field has (fc is optional: see facialHairColor). */
+export const FACE_RANGE: Record<Exclude<keyof Face, 'fc'>, number> = {
   skin: SKIN.length,
   hair: OPT.hair.length,
   hc: HAIRC.length,
@@ -68,7 +70,15 @@ export const PRESETS: Face[] = [
 ].map((p, i) => ({ ...p, head: PRESET_HEADS[i] }));
 
 export function sameFace(a: Face, b: Face): boolean {
-  return (Object.keys(FACE_RANGE) as (keyof Face)[]).every((k) => a[k] === b[k]);
+  return (
+    (Object.keys(FACE_RANGE) as (keyof typeof FACE_RANGE)[]).every((k) => a[k] === b[k]) &&
+    facialHairColor(a) === facialHairColor(b)
+  );
+}
+
+/** The facial hair colour index: its own, or the hair's. */
+export function facialHairColor(f: Face): number {
+  return f.fc ?? f.hc;
 }
 
 // ---------------------------------------------------------------- drawing helpers
@@ -209,8 +219,9 @@ export function drawFront(g: G, x: number, y: number, w: number, h: number, f: F
     ell(g, x + w * 0.27, y + h * 0.62, w * 0.09, h * 0.05);
     ell(g, x + w * 0.73, y + h * 0.62, w * 0.09, h * 0.05);
   });
+  const fc = HAIRC[facialHairColor(f)];
   if (f.beard === 1 || f.beard === 4) {
-    g.fillStyle = hc;
+    g.fillStyle = fc;
     alpha(g, f.beard === 1 ? 0.3 : 0.95, () =>
       poly(g, x, y, w, h, [
         [0, 0.52],
@@ -225,10 +236,10 @@ export function drawFront(g: G, x: number, y: number, w: number, h: number, f: F
       ]),
     );
     if (f.beard === 1)
-      alpha(g, 0.45, () => strands(g, x, y + h * 0.64, w, h * 0.34, hc, Math.round(w * 1.5), true));
+      alpha(g, 0.45, () => strands(g, x, y + h * 0.64, w, h * 0.34, fc, Math.round(w * 1.5), true));
   }
   if (f.beard === 3) {
-    g.fillStyle = hc;
+    g.fillStyle = fc;
     g.fillRect(cx - w * 0.12, y + h * 0.8, w * 0.24, h * 0.2);
   }
 
@@ -318,7 +329,7 @@ export function drawFront(g: G, x: number, y: number, w: number, h: number, f: F
   g.fillStyle = shade(sk, -75);
   g.fillRect(cx - mw / 2, my - Math.max(1, h * 0.009), mw, Math.max(1, h * 0.018));
   if (f.beard === 2 || f.beard === 3) {
-    g.fillStyle = hc;
+    g.fillStyle = fc;
     g.fillRect(cx - w * 0.17, my - h * 0.06, w * 0.34, h * 0.045);
   }
   hairFront(g, x, y, w, h, f);

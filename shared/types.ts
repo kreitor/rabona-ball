@@ -96,6 +96,8 @@ export interface PlayerState {
   tackleHit: boolean;
   /** Seconds since X was last pressed (a second press within CONFIG.tackle.tapWindow tackles). */
   sinceTap: number;
+  /** Sent off and still walking off the pitch (out of play; see walkOff). */
+  leaving: boolean;
   /** > 0 while on the ground after being fouled; the direction they were knocked toward. */
   fallTimer: number;
   fallDirX: number;

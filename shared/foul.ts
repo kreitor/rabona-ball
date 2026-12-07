@@ -131,13 +131,49 @@ function knockDown(
 /** Red card: the player leaves the match for good. */
 export function sendOff(state: MatchState, p: PlayerState): void {
   p.sentOff = true;
+  p.leaving = true; // walks off (walkOff), out of play from now on
   if (state.ballOwner === p.id) state.ballOwner = -1;
   if (state.keeperHold?.player === p.id) state.keeperHold = null;
-  parkOffPitch(p);
+  p.slideTimer = p.slideRecover = p.tackleTimer = p.tackleRecover = 0;
+  p.shootHeld = false;
+  p.pendingKick = null;
+  p.keeperRushing = false;
+}
+
+/** Where a sent-off player leaves the pitch: the halfway line, past the near (camera) touchline. */
+export const EXIT = { x: 0, z: F.width / 2 + 1.2 } as const;
+const WALK_OFF_SPEED = 2.2;
+
+/**
+ * A sent-off player walks to EXIT (through everyone: they're out of play), then waits out of
+ * sight (parkOffPitch). The view fades them out over the last few steps.
+ */
+export function walkOff(p: PlayerState, dt: number): void {
+  const dx = EXIT.x - p.pos.x;
+  const dz = EXIT.z - p.pos.z;
+  const d = Math.hypot(dx, dz);
+  const step = WALK_OFF_SPEED * dt;
+  if (d <= step) {
+    p.leaving = false;
+    parkOffPitch(p);
+    return;
+  }
+  // Knocked down? Get up first.
+  if (p.fallTimer > 0) {
+    p.fallTimer = Math.max(0, p.fallTimer - dt);
+    p.vel.x = p.vel.z = 0;
+    return;
+  }
+  p.vel.x = (dx / d) * WALK_OFF_SPEED;
+  p.vel.z = (dz / d) * WALK_OFF_SPEED;
+  p.pos.x += p.vel.x * dt;
+  p.pos.z += p.vel.z * dt;
+  p.facing = Math.atan2(dz, dx);
 }
 
 /** Sent-off players wait out of sight beyond the far wall, out of every interaction. */
 export function parkOffPitch(p: PlayerState): void {
+  p.leaving = false;
   p.pos.x = (p.id - 5) * 1.2;
   p.pos.z = -(F.width / 2 + 6);
   p.vel.x = p.vel.z = 0;

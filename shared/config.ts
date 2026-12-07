@@ -24,7 +24,7 @@ export const CONFIG = {
     /** Net roof over the whole cage. */
     ceilingHeight: 8,
     /** Normal velocity kept after hitting a wall or roof (0..1). */
-    wallRestitution: 0.55,
+    wallRestitution: 0.75, // a lively, rubbery ball (was 0.55)
     /** Tangential velocity kept after hitting a wall (0..1). */
     wallFriction: 0.9,
     /** Where keepers may handle the ball (also painted on the pitch). */
@@ -39,7 +39,7 @@ export const CONFIG = {
       height: 2,
       depth: 1.4,
       postRadius: 0.06,
-      postRestitution: 0.7,
+      postRestitution: 0.82, // (was 0.7)
       /** Nets soak up most of the ball's energy. */
       netRestitution: 0.12,
       netFriction: 0.6,
@@ -49,16 +49,16 @@ export const CONFIG = {
   ball: {
     radius: 0.11,
     gravity: 9.81,
-    /** Vertical velocity kept on a floor bounce. */
-    restitution: 0.62,
-    /** Horizontal velocity kept on a floor bounce (only for real bounces, not while rolling). */
-    bounceFriction: 0.88,
+    /** Vertical velocity kept on a floor bounce (a rubbery ball: was 0.62). */
+    restitution: 0.76,
+    /** Horizontal velocity kept on a floor bounce (only for real bounces, not while rolling; was 0.88). */
+    bounceFriction: 0.92,
     /** Rolling resistance coefficient: deceleration = rollingFriction * gravity while grounded. */
     rollingFriction: 0.06,
     /** Quadratic air drag: accel = -airDrag * |v| * v. ~0.5*rho*Cd*A/m for a size-5 ball. */
     airDrag: 0.013,
-    /** Below this vertical speed (m/s) a ball touching the floor stops bouncing and rolls. */
-    groundedVy: 0.6,
+    /** Below this vertical speed (m/s) a ball touching the floor stops bouncing and rolls (was 0.6). */
+    groundedVy: 0.4,
     /** Collision sub-steps per sim step so fast shots can't tunnel through posts. */
     substeps: 4,
     /** Impacts faster than this (m/s) are reported as `bounce` events. */
@@ -114,6 +114,11 @@ export const CONFIG = {
       freeDistance: 9,
       freeSpeed: 1,
       maxSpeed: 12,
+      /**
+       * A pass always leaves at least this much faster than the passer is running its way, so
+       * nobody runs onto their own pass (a soft pass played on the run would otherwise be caught).
+       */
+      outpace: 3,
       /** Typical pass pace (used to estimate how far to lead a running teammate). */
       speed: 9,
       /** Small upward velocity; keep below ball.groundedVy for a true ground pass. */
@@ -155,6 +160,20 @@ export const CONFIG = {
       maxHeight: 1.65,
       heightCurve: 1.6,
       maxLiftDeg: 30,
+      /**
+       * Shooting error: the direction strays by up to degPerMeter × (distance − freeDistance)
+       * degrees either side (at most maxDeg), plus up to powerDeg at full power; the height by up
+       * to liftPerMeter × (distance − freeDistance) of the lift (at most maxLift). Deterministic
+       * (seeded by where the shot is taken). Long shots miss often; close ones rarely.
+       */
+      error: {
+        freeDistance: 9,
+        degPerMeter: 0.5,
+        maxDeg: 10,
+        powerDeg: 2.5,
+        liftPerMeter: 0.015,
+        maxLift: 0.25,
+      },
     },
   },
 
@@ -400,7 +419,7 @@ export const CONFIG = {
 
   match: {
     /** Pause after a goal before the kickoff reset. */
-    goalCelebrationTime: 2.0,
+    goalCelebrationTime: 3.0,
     /** Match length; the clock counts down and pauses during goal celebrations. */
     duration: 180,
     /**

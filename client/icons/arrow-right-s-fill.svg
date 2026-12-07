@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="arrow-down-s-fill">
+<g id="Vector">
+<path d="M16 13L10 18V8L16 13Z" fill="white"/>
+<mask id="stroke0_0_26" maskUnits="userSpaceOnUse" x="9" y="5" width="9" height="16" fill="black">
+<rect fill="white" x="9" y="5" width="9" height="16"/>
+<path d="M16 13L10 18V8L16 13Z"/>
+</mask>
+<path d="M16 13L10 18V8L16 13Z" stroke-width="2" stroke="black" stroke-opacity="0.5" mask="url(#stroke0_0_26)"/>
+</g>
+</g>
+</svg>
