@@ -131,7 +131,7 @@ to show the admin panel:
 
 ## My Player
 
-**CUSTOMIZE** on the main menu opens My Player, one
+**MY PLAYER** on the main menu opens the My Player screen, one
 scrolling page: face presets, head and face (head shape, skin, brows, eyes and colour, nose, mouth),
 hair (style, colour, facial hair), player details (name, shirt name — the last name if left empty;
 printed on the back — number 1–99, nationality, position GK / DEF / MID / FWD) and style (boots,

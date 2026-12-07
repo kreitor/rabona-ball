@@ -169,7 +169,7 @@ export class CustomizeMenu {
             <button type="button" class="cz-title-back" data-action="close" aria-label="Back">
               <img src="${backIcon}" width="40" height="40" alt="" />
             </button>
-            <h1>Customize</h1>
+            <h1>My player</h1>
           </div>
           <div class="cz-menu">
             ${item('Face presets', PRESETS.map((_, i) => thumb(`data-preset="${i}"`, `Face preset ${i + 1}`)).join(''))}

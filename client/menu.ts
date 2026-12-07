@@ -3,7 +3,7 @@ import { CONFIG } from '../shared';
 export interface MainMenuActions {
   /** QUICK GAME: team selection. */
   play(): void;
-  /** CUSTOMIZE: the My Player screen. */
+  /** MY PLAYER: the My Player screen. */
   customize(): void;
   /** SETTINGS (client/settings.ts). */
   settings(): void;
@@ -19,7 +19,7 @@ const PAD = { confirm: 0, up: 12, down: 13, left: 14, right: 15 } as const;
 /**
  * The main menu (Figma "MAIN MENU"): a 2x2 grid of items. Arrow keys / D-pad / stick move the
  * selection, Enter / Space / X / gamepad A choose. ONLINE is not available yet;
- * CUSTOMIZE opens My Player, SETTINGS the settings screen.
+ * MY PLAYER opens the My Player screen, SETTINGS the settings screen.
  */
 export class MainMenu {
   private readonly root = document.getElementById('main-menu') as HTMLElement;
