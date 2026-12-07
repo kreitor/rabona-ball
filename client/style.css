@@ -653,6 +653,10 @@ body {
   display: block;
   flex: none;
 }
+/* Menu icons are black; the back icon ships white. */
+.main-menu-item img[data-tone='white'] {
+  filter: invert(1);
+}
 /* Not in the design: the keyboard / gamepad selection is a white outline around the box. */
 .main-menu-item.is-selected {
   outline: var(--hud-border) solid var(--hud-paper);
@@ -684,207 +688,306 @@ body {
   white-space: nowrap;
 }
 
-/* ------------------------------------------------------------ Customization > My Player
-   Plain styling for now (no design yet). */
+/* ------------------------------------------------------------ Customize (Figma "CUSTOMIZE" frame)
+   Left: a scrolling column of options (700px in the 1400px frame) with the actions pinned to its
+   bottom. Right: the live 3D preview over the blurred menu background. */
 .customize {
+  --cz-bg: #0a0c11;
+  --cz-stroke: rgba(255, 255, 255, 0.24);
   position: fixed;
   inset: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(360px, 460px) 1fr;
-  background: radial-gradient(circle at 70% 40%, #1f3a2a, #0b1410 70%);
-  color: #fff;
-  font-family: system-ui, sans-serif;
-  font-size: 14px;
+  grid-template-columns: min(700px, 50%) 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--cz-bg);
+  color: var(--hud-paper);
+  font-family: var(--hud-font);
+  font-weight: 400;
 }
 .customize[hidden] {
   display: none;
-}
-.cz-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: rgba(0, 0, 0, 0.55);
-  border-right: 1px solid rgba(255, 255, 255, 0.12);
-}
-.cz-title {
-  margin: 0;
-  padding: 24px 24px 12px;
-  font-family: var(--hud-font);
-  font-weight: 400;
-  font-size: 24px;
-}
-.cz-title span {
-  opacity: 0.6;
-}
-.cz-scroll {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 24px 24px;
-}
-.cz-view h2 {
-  margin: 20px 0 8px;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.6;
-}
-.cz-field {
-  display: grid;
-  grid-template-columns: 110px 1fr;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.cz-field input,
-.cz-field select {
-  padding: 6px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
-  color: inherit;
-  font: inherit;
-}
-.cz-field select option {
-  color: #000;
-}
-.cz-group {
-  margin-top: 12px;
-}
-.cz-group > span {
-  display: block;
-  margin-bottom: 6px;
-  opacity: 0.8;
-}
-.cz-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 .customize button {
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
-.cz-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
+.customize :focus-visible {
+  outline: 2px solid var(--hud-paper);
+  outline-offset: 2px;
 }
-.cz-chip:hover {
-  background: rgba(255, 255, 255, 0.16);
+
+.cz-panel {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
 }
-.cz-chip.is-on {
-  background: #fff;
-  color: #000;
-}
-.cz-boot i {
-  width: 22px;
-  height: 12px;
-  border-radius: 6px 6px 3px 3px;
-  background: linear-gradient(var(--a) 65%, var(--b) 65%);
-  outline: 1px solid rgba(255, 255, 255, 0.4);
-}
-.cz-swatch {
-  width: 30px;
-  height: 30px;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  border-radius: 50%;
-  background: var(--c);
-}
-.cz-swatch.is-on {
-  border-color: #fff;
-  box-shadow: 0 0 0 2px #000 inset;
-}
-.cz-preset {
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 4px;
-  background: none;
-  line-height: 0;
-}
-.cz-preset img {
-  width: 48px;
-  height: 56px;
-  border-radius: 2px;
-}
-.cz-preset.is-on {
-  border-color: #fff;
-}
-.cz-link {
+.cz-scroll {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
   display: flex;
-  width: 100%;
-  align-items: center;
+  flex-direction: column;
   gap: 12px;
-  padding: 8px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
-  text-align: left;
+  padding: 24px 24px 116px; /* room under the pinned actions */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
-.cz-link span {
-  flex: 1;
+
+.cz-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
-.cz-link img {
-  width: 36px;
-  height: 42px;
-  border-radius: 2px;
-}
-.cz-back {
-  margin: 8px 0 4px;
-  padding: 4px 0;
+.cz-title-back {
+  display: flex;
+  padding: 12px;
   border: 0;
   background: none;
-  opacity: 0.8;
 }
+.cz-title-back img {
+  display: block;
+}
+.cz-title h1 {
+  margin: 0;
+  font: inherit;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-box: trim-both cap alphabetic;
+}
+
+.cz-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 12px;
+}
+.cz-group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cz-item {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 8px 12px;
+}
+.cz-label {
+  margin: 0;
+  font: inherit;
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-box: trim-both cap alphabetic;
+}
+.cz-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 12px;
+}
+
+/* Options. Selected: a 2px gap in the page colour, then a 2px white ring. */
+.cz-option {
+  flex: none;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+.cz-option.is-on {
+  border: 2px solid var(--cz-bg);
+  box-shadow: 0 0 0 2px var(--hud-paper);
+}
+.cz-option--image {
+  width: 64px;
+  height: 64px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.cz-option--image:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.cz-option--image canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cz-option--color {
+  width: 32px;
+  height: 24px;
+  border-radius: 40px;
+  background: var(--c);
+}
+
+.cz-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px;
+}
+.cz-divider img {
+  display: block;
+  flex: none;
+}
+/* The Figma icons are white at 60% opacity; the reused (black) ones are made to match. */
+.cz-divider img[data-tone='black'] {
+  filter: invert(1);
+  opacity: 0.6;
+}
+.cz-divider span {
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.65;
+  text-box: trim-both cap alphabetic;
+}
+.cz-divider i {
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Player details and style: not in the design; built from its buttons and labels. */
+.cz-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 12px;
+}
+.cz-field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cz-field--wide {
+  grid-column: 1 / -1;
+}
+.cz-field input,
+.cz-field select {
+  height: 44px;
+  padding: 0 12px;
+  border: 3px solid var(--cz-stroke);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cz-field input:focus,
+.cz-field select:focus {
+  border-color: var(--hud-paper);
+  outline: none;
+}
+.cz-field input::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+.cz-field select option {
+  background: var(--cz-bg);
+}
+.cz-chip {
+  height: 44px;
+  padding: 0 20px;
+  border: 3px solid var(--cz-stroke);
+  background: none;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cz-chip:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+.cz-chip.is-on {
+  border-color: var(--hud-paper);
+  background: var(--hud-paper);
+  color: var(--hud-panel);
+}
+
 .cz-actions {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding: 16px 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 24px;
+  background: linear-gradient(to bottom, rgba(10, 12, 17, 0), var(--cz-bg) 50%);
+  -webkit-backdrop-filter: blur(7px); /* Safari; must come first or the minifier drops the standard one */
+  backdrop-filter: blur(7px);
 }
-.cz-save,
-.cz-close {
-  padding: 10px 16px;
-  border: 1px solid #fff;
-  border-radius: 4px;
+.cz-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 20px 0 12px;
+  border: 3px solid var(--cz-stroke);
   background: none;
-  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
-.cz-save {
-  background: #fff;
-  color: #000 !important;
+.cz-button img {
+  display: block;
+  flex: none;
+}
+.cz-button--save {
+  padding-left: 15px; /* no stroke: design padding is 12px plus the 3px the stroke takes elsewhere */
+  padding-right: 23px;
+  border: 0;
+  background: var(--hud-paper);
+  color: var(--hud-panel) !important;
 }
 .cz-status {
-  flex-basis: 100%;
-  min-height: 1.2em;
-  opacity: 0.7;
+  margin-left: 6px;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.6;
 }
+
 .cz-stage {
   position: relative;
   min-width: 0;
+  overflow: hidden;
   cursor: grab;
   touch-action: none;
 }
 .cz-stage:active {
   cursor: grabbing;
 }
+.cz-stage-bg {
+  position: absolute;
+  bottom: 0;
+  left: calc(-796 / 700 * 100%); /* design: 2134 x 1197, bottom-aligned, 796px left of the panel */
+  height: calc(1197 / 800 * 100%);
+  pointer-events: none;
+}
+.cz-stage-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.26);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
 .cz-stage canvas {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
 }
 .cz-hint {
   position: absolute;
-  bottom: 16px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   opacity: 0.5;
   pointer-events: none;
 }

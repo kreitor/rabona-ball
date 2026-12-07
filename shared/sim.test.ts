@@ -123,13 +123,38 @@ describe('controls: attacking', () => {
     expect(later).toContainEqual(kickEvent('pass'));
   });
 
-  it('A held charges a full-power shot that scores', () => {
+  it('A held charges a shot (full power after the charge time) that scores', () => {
+    const full = setup(8);
+    run(full, press({ shoot: true }), CONFIG.kick.maxChargeTime + 0.1);
+    expect(run(full, NO_INPUT, SIM_DT)).toContainEqual({ type: 'kick', player: 0, kind: 'shot', power: 1 });
+    expect(full.ball.vel.y).toBeGreaterThan(0);
+
     const s = setup(8);
-    run(s, press({ shoot: true }), CONFIG.kick.maxChargeTime + 0.1);
-    const kickEvents = run(s, NO_INPUT, SIM_DT);
-    expect(kickEvents).toContainEqual({ type: 'kick', player: 0, kind: 'shot', power: 1 });
-    expect(s.ball.vel.y).toBeGreaterThan(0);
+    run(s, press({ shoot: true }), CONFIG.kick.maxChargeTime * 0.75);
+    run(s, NO_INPUT, SIM_DT);
     expect(run(s, NO_INPUT, 1)).toContainEqual({ type: 'goal', team: 'home' });
+  });
+
+  it('shot power sets how high the shot is at the goal line', () => {
+    const S = CONFIG.kick.shot;
+    const heightAtGoal = (charge: number, from: number) => {
+      const s = setup(from);
+      run(s, press({ shoot: true }), CONFIG.kick.maxChargeTime * charge);
+      const kick = run(s, NO_INPUT, SIM_DT).find((e) => e.type === 'kick');
+      const power = kick?.type === 'kick' ? kick.power : 0;
+      for (let i = 0; i < 120 && s.ball.pos.x < CONFIG.field.length / 2; i++) stepMatch(s, NO_INPUT, SIM_DT);
+      return { y: s.ball.pos.y, want: S.minHeight + (S.maxHeight - S.minHeight) * power ** S.heightCurve };
+    };
+    let last = -1;
+    for (const charge of [0.15, 0.5, 0.8]) {
+      for (const from of [4, 9]) {
+        const { y, want } = heightAtGoal(charge, from);
+        expect(Math.abs(y - Math.max(want, r))).toBeLessThan(0.3);
+      }
+      const { y } = heightAtGoal(charge, 6);
+      expect(y).toBeGreaterThan(last);
+      last = y;
+    }
   });
 
   it('E sprints', () => {
@@ -201,6 +226,24 @@ describe('ball control (magnet)', () => {
     expect(s.ballOwner).toBe(0);
     const gap = Math.hypot(s.ball.pos.x - me.pos.x, s.ball.pos.z - me.pos.z) - CONFIG.player.radius - r;
     expect(gap).toBeLessThan(CONFIG.control.releaseGap);
+  });
+
+  it('the magnet is stronger walking than sprinting, both stronger than the base spring', () => {
+    const pull = (sprint: boolean) => {
+      const s = setup(-6);
+      run(s, press({ moveX: 1, sprint }), 0.5);
+      const me = humanPlayer(s);
+      expect(me.sprinting).toBe(sprint);
+      // Knock the ball off its spot sideways and see how fast the magnet brings it back.
+      s.ball.pos.z = me.pos.z + 0.3;
+      s.ball.vel.z = me.vel.z;
+      const z0 = s.ball.pos.z - me.pos.z;
+      run(s, press({ moveX: 1, sprint }), SIM_DT * 3);
+      return z0 - (s.ball.pos.z - humanPlayer(s).pos.z);
+    };
+    expect(pull(false)).toBeGreaterThan(pull(true));
+    expect(CONFIG.control.magnetWalk).toBe(1.75);
+    expect(CONFIG.control.magnetSprint).toBe(1.5);
   });
 
   it('a ball out of reach is not magnetised', () => {
@@ -448,6 +491,58 @@ describe('keeper handling', () => {
     run(s, press({ moveX: 1, sprint: true }), 2); // try to run out of the box
     expect(k.pos.x).toBeLessThanOrEqual(-15 + CONFIG.field.penaltyArea.depth);
     expect(s.keeperHold?.player).toBe(k.id);
+  });
+
+  it('opponents cannot challenge a keeper holding the ball: kept away, no slides', () => {
+    const s = shotAtKeeper();
+    run(s, NO_INPUT, 0.5);
+    const k = homeKeeper(s);
+    expect(s.keeperHold?.player).toBe(k.id);
+    const away = s.players.filter((p) => p.team === 'away' && p.role === 'outfield');
+    away[0].pos.x = k.pos.x + 0.8;
+    away[0].pos.z = k.pos.z;
+    away[0].vel.x = -8;
+    const events: MatchEvent[] = [];
+    for (let i = 0; i < 30; i++) {
+      stepMatch(s, NO_INPUT, SIM_DT);
+      events.push(...s.events);
+      for (const q of away) {
+        expect(Math.hypot(q.pos.x - k.pos.x, q.pos.z - k.pos.z)).toBeGreaterThanOrEqual(
+          KP.holdClearance - 1e-6,
+        );
+      }
+    }
+    expect(events.some((e) => e.type === 'slide' || e.type === 'foul')).toBe(false);
+    expect(s.keeperHold?.player).toBe(k.id);
+  });
+
+  it('dives for a shot wide of them and catches it', () => {
+    const s = createMatch('5v5');
+    const k = homeKeeper(s);
+    s.possession = 'away';
+    s.ball.pos.x = k.pos.x + 6;
+    s.ball.pos.z = 0;
+    s.ball.pos.y = 0.6;
+    // Aimed 1.5 m to the keeper's side when it crosses their line, inside the post.
+    s.ball.vel.x = -14;
+    s.ball.vel.z = (k.pos.z + 1.5) / (6 / 14);
+    s.ball.vel.y = 1;
+    const events = run(s, NO_INPUT, 0.6);
+    expect(events).toContainEqual({ type: 'keeperDive', player: k.id });
+    expect(events).toContainEqual({ type: 'control', player: k.id, how: 'catch' });
+  });
+
+  it('does not dive for a ball straight at them, nor for one going well wide', () => {
+    const straight = shotAtKeeper();
+    expect(run(straight, NO_INPUT, 0.5).some((e) => e.type === 'keeperDive')).toBe(false);
+
+    const s = createMatch('5v5');
+    const k = homeKeeper(s);
+    s.ball.pos.x = k.pos.x + 6;
+    s.ball.pos.z = 0;
+    s.ball.vel.x = -14;
+    s.ball.vel.z = 9; // heading far outside the post
+    expect(run(s, NO_INPUT, 0.6).some((e) => e.type === 'keeperDive')).toBe(false);
   });
 
   it('AI keepers distribute after a short hold', () => {

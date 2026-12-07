@@ -11,5 +11,5 @@ export {
 } from './sim';
 export { chargeRatio, isDown, isSliding, playContext } from './player';
 export { isGrounded } from './ball';
-export { holdRemaining, inOwnPenaltyArea, isHolding } from './keeper';
+export { holdRemaining, inOwnPenaltyArea, isDiveDown, isDiving, isHolding } from './keeper';
 export { humanTakingSetPiece, setPieceTimeLeft } from './setpiece';

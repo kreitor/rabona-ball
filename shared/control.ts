@@ -1,5 +1,5 @@
 import { CONFIG } from './config';
-import { canCatch, inOwnPenaltyArea, startHold } from './keeper';
+import { canCatch, inOwnPenaltyArea, isDiveDown, isDiving, startHold } from './keeper';
 import { isDown, isSliding } from './player';
 import type { ControlHow, MatchEvent, MatchState, PlayerState } from './types';
 
@@ -14,7 +14,7 @@ function gapToBall(p: PlayerState, state: MatchState): number {
 }
 
 function canControl(p: PlayerState, state: MatchState): boolean {
-  if (p.sentOff || isDown(p)) return false;
+  if (p.sentOff || isDown(p) || isDiveDown(p)) return false;
   return p.controlLockout === 0 && state.ball.pos.y < C.maxHeight && !(isSliding(p) && p.slideTimer === 0);
 }
 
@@ -44,7 +44,7 @@ export function onBodyContact(
   state.possession = p.team;
   if (
     p.role === 'keeper' &&
-    impactSpeed > CONFIG.keeper.catchMaxSpeed &&
+    impactSpeed > (isDiving(p) ? CONFIG.keeper.dive.catchMaxSpeed : CONFIG.keeper.catchMaxSpeed) &&
     inOwnPenaltyArea(p.team, state.ball.pos)
   ) {
     p.controlLockout = CONFIG.keeper.parryLockout; // parried: the rebound is loose
@@ -109,12 +109,16 @@ function applyMagnet(p: PlayerState, state: MatchState, dt: number): void {
   const tx = p.pos.x + Math.cos(p.facing) * reach;
   const tz = p.pos.z + Math.sin(p.facing) * reach;
 
-  let ax = C.stiffness * (tx - pos.x) - C.damping * (vel.x - p.vel.x);
-  let az = C.stiffness * (tz - pos.z) - C.damping * (vel.z - p.vel.z);
+  const m = p.sprinting ? C.magnetSprint : C.magnetWalk;
+  const stiffness = C.stiffness * m;
+  const damping = C.damping * Math.sqrt(m);
+  const maxAccel = C.maxAccel * m;
+  let ax = stiffness * (tx - pos.x) - damping * (vel.x - p.vel.x);
+  let az = stiffness * (tz - pos.z) - damping * (vel.z - p.vel.z);
   const a = Math.hypot(ax, az);
-  if (a > C.maxAccel) {
-    ax *= C.maxAccel / a;
-    az *= C.maxAccel / a;
+  if (a > maxAccel) {
+    ax *= maxAccel / a;
+    az *= maxAccel / a;
   }
   vel.x += ax * dt;
   vel.z += az * dt;

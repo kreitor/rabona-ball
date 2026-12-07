@@ -7,7 +7,7 @@ import {
   CELEBRATIONS,
   defaultMyPlayer,
   EYEC,
-  faceThumb,
+  drawPortrait,
   HAIRC,
   loadHomeKit,
   loadMyPlayer,
@@ -24,40 +24,57 @@ import {
   type Kit,
   type MyPlayer,
 } from './player';
+import backIcon24 from './icons/back-icon-24.svg';
+import backIcon from './icons/back-icon.svg';
+import brushIcon from './icons/brush-2-fill.svg';
+import footballIcon from './icons/football-fill.svg';
+import scissorsIcon from './icons/scissors-fill.svg';
+import saveIcon from './icons/sd-card-fill.svg';
+import faceIcon from './icons/user-smile-fill.svg';
+import stageBg from './images/menu-bg.png';
 import { PlayerRig } from './players';
 
-type View = 'main' | 'appearance';
+/** A row of options: face field, label, and its choices (`thumb`: drawn portraits; `color`: swatches). */
+type Row = { field: keyof Face; label: string } & (
+  { kind: 'thumb'; count: number } | { kind: 'color'; colors: readonly string[] }
+);
 
-/** Appearance rows: face field, label, and its choices (text labels or colour swatches). */
-const APPEARANCE: [keyof Face, string, string[]][] = [
-  ['head', 'Head shape', OPT.head],
-  ['skin', 'Skin', SKIN],
-  ['hair', 'Hair', OPT.hair],
-  ['hc', 'Hair colour', HAIRC],
-  ['beard', 'Facial hair', OPT.beard],
-  ['eyes', 'Eyes', OPT.eyes],
-  ['ec', 'Eye colour', EYEC],
-  ['brows', 'Brows', OPT.brows],
-  ['nose', 'Nose', OPT.nose],
-  ['mouth', 'Mouth', OPT.mouth],
+const HEAD_AND_FACE: Row[] = [
+  { field: 'head', label: 'Head shape', kind: 'thumb', count: OPT.head.length },
+  { field: 'skin', label: 'Skin', kind: 'color', colors: SKIN },
+  { field: 'brows', label: 'Brows', kind: 'thumb', count: OPT.brows.length },
+  { field: 'eyes', label: 'Eyes', kind: 'thumb', count: OPT.eyes.length },
+  { field: 'ec', label: 'Eye color', kind: 'color', colors: EYEC },
+  { field: 'nose', label: 'Nose', kind: 'thumb', count: OPT.nose.length },
+  { field: 'mouth', label: 'Mouth', kind: 'thumb', count: OPT.mouth.length },
 ];
+const HAIR: Row[] = [
+  { field: 'hair', label: 'Hairstyle', kind: 'thumb', count: OPT.hair.length },
+  { field: 'hc', label: 'Hair Color', kind: 'color', colors: HAIRC },
+  { field: 'beard', label: 'Facial hair', kind: 'thumb', count: OPT.beard.length },
+];
+const OPTION_NAMES: Partial<Record<keyof Face, string[]>> = OPT;
+
+/** Option thumbnails are drawn at twice their 64px size. */
+const THUMB_PX = 128;
 
 const esc = (t: string) =>
   t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /**
- * Customization > My Player: details, position, appearance and style on the left, a live 3D
- * preview in the home kit on the right (drag to rotate). "Save as My Player" stores it in
- * localStorage. Plain HTML for now (no design yet).
+ * Customize (Figma "CUSTOMIZE" frame): face presets, head and face, hair, then the player's
+ * details and style on the left; a live 3D preview in the home kit on the right (drag to rotate).
+ * "Save my Player" stores it in localStorage.
  */
 export class CustomizeMenu {
   private readonly root = document.getElementById('customize') as HTMLElement;
   private readonly stage: HTMLElement;
   private readonly status: HTMLElement;
   private draft: MyPlayer = loadMyPlayer() ?? defaultMyPlayer();
-  private view: View = 'main';
   private open = false;
   private onClose: (() => void) | null = null;
+  /** The face the option thumbnails were last drawn for. */
+  private thumbFace = '';
 
   // Preview (made on first open).
   private renderer: THREE.WebGLRenderer | null = null;
@@ -75,6 +92,9 @@ export class CustomizeMenu {
     this.root.innerHTML = this.markup();
     this.stage = this.root.querySelector('.cz-stage')!;
     this.status = this.root.querySelector('.cz-status')!;
+    for (const canvas of this.root.querySelectorAll<HTMLCanvasElement>('[data-preset] canvas')) {
+      drawPortrait(canvas, PRESETS[Number(canvas.parentElement!.dataset.preset)]);
+    }
     this.root.addEventListener('click', (e) => this.onClick(e));
     this.root.addEventListener('input', (e) => this.onInput(e));
     this.root.addEventListener('change', (e) => this.onInput(e));
@@ -92,9 +112,9 @@ export class CustomizeMenu {
     this.draft = loadMyPlayer() ?? defaultMyPlayer();
     this.open = true;
     this.root.hidden = false;
-    this.setView('main');
+    this.root.querySelector('.cz-scroll')!.scrollTop = 0;
     this.syncForm();
-    this.setStatus(loadMyPlayer() ? '' : 'Not saved yet: save to play as this player.');
+    this.setStatus(loadMyPlayer() ? '' : 'Not saved yet');
     this.startPreview();
   }
 
@@ -110,63 +130,86 @@ export class CustomizeMenu {
   // ---------------------------------------------------------------- markup
 
   private markup(): string {
-    const chips = (field: string, labels: readonly string[]) =>
-      labels
-        .map((label, i) =>
-          label.startsWith('#')
-            ? `<button type="button" class="cz-swatch" data-field="${field}" data-value="${i}" style="--c:${label}" aria-label="${field} ${i + 1}"></button>`
-            : `<button type="button" class="cz-chip" data-field="${field}" data-value="${i}">${esc(label)}</button>`,
-        )
-        .join('');
-    const presets = PRESETS.map(
-      (p, i) =>
-        `<button type="button" class="cz-preset" data-preset="${i}" aria-label="Face preset ${i + 1}"><img src="${faceThumb(p)}" alt="" /></button>`,
-    ).join('');
+    const thumb = (attrs: string, label: string) =>
+      `<button type="button" class="cz-option cz-option--image" ${attrs} aria-label="${esc(label)}"><canvas width="${THUMB_PX}" height="${THUMB_PX}"></canvas></button>`;
+    const swatch = (attrs: string, label: string, color: string) =>
+      `<button type="button" class="cz-option cz-option--color" ${attrs} style="--c:${color}" aria-label="${esc(label)}"></button>`;
+    const item = (label: string, options: string) =>
+      `<div class="cz-item"><h3 class="cz-label">${esc(label)}</h3><div class="cz-options">${options}</div></div>`;
+    const row = (r: Row) =>
+      item(
+        r.label,
+        r.kind === 'thumb'
+          ? Array.from({ length: r.count }, (_, i) =>
+              thumb(
+                `data-field="${r.field}" data-value="${i}"`,
+                `${r.label}: ${OPTION_NAMES[r.field]?.[i] ?? i + 1}`,
+              ),
+            ).join('')
+          : r.colors
+              .map((c, i) => swatch(`data-field="${r.field}" data-value="${i}"`, `${r.label} ${i + 1}`, c))
+              .join(''),
+      );
+    const divider = (icon: string, label: string, tone = '') =>
+      `<div class="cz-divider" role="separator"><img src="${icon}" width="24" height="24" alt=""${tone} /><span>${esc(label)}</span><i></i></div>`;
+    const field = (label: string, input: string, wide = false) =>
+      `<label class="cz-field${wide ? ' cz-field--wide' : ''}"><span class="cz-label">${esc(label)}</span>${input}</label>`;
+    const chip = (attrs: string, label: string) =>
+      `<button type="button" class="cz-chip" ${attrs}>${esc(label)}</button>`;
     const nations = NATIONALITIES.map((n) => `<option>${esc(n)}</option>`).join('');
+
     return `
       <div class="cz-panel">
-        <h1 class="cz-title">CUSTOMIZATION <span>/ MY PLAYER</span></h1>
         <div class="cz-scroll">
-          <section class="cz-view" data-view="main">
-            <h2>Details</h2>
-            <label class="cz-field"><span>First name</span><input data-input="first" maxlength="24" autocomplete="off" /></label>
-            <label class="cz-field"><span>Last name</span><input data-input="last" maxlength="24" autocomplete="off" /></label>
-            <label class="cz-field"><span>Shirt name</span><input data-input="shirtName" maxlength="16" autocomplete="off" /></label>
-            <label class="cz-field"><span>Number</span><input data-input="num" type="number" min="1" max="99" /></label>
-            <label class="cz-field"><span>Nationality</span><select data-input="nationality">${nations}</select></label>
-
-            <h2>Position</h2>
-            <div class="cz-row">${POSITIONS.map((p) => `<button type="button" class="cz-chip" data-pos="${p}">${p}</button>`).join('')}</div>
-
-            <h2>Appearance</h2>
-            <button type="button" class="cz-link" data-go="appearance">
-              <img class="cz-face" alt="" /><span>Edit face, hair and skin</span><b>›</b>
+          <div class="cz-title">
+            <button type="button" class="cz-title-back" data-action="close" aria-label="Back">
+              <img src="${backIcon}" width="40" height="40" alt="" />
             </button>
+            <h1>Customize</h1>
+          </div>
+          <div class="cz-menu">
+            ${item('Face presets', PRESETS.map((_, i) => thumb(`data-preset="${i}"`, `Face preset ${i + 1}`)).join(''))}
 
-            <h2>Style</h2>
-            <div class="cz-group"><span>Boots</span><div class="cz-row">${BOOTS.map(
-              (b, i) =>
-                `<button type="button" class="cz-chip cz-boot" data-boots="${i}"><i style="--a:${b.upper};--b:${b.accent}"></i>${esc(b.name)}</button>`,
-            ).join('')}</div></div>
-            <div class="cz-group"><span>Celebration</span><div class="cz-row">${CELEBRATIONS.map(
-              (c) =>
-                `<button type="button" class="cz-chip" data-celebration="${c.id}">${esc(c.name)}</button>`,
-            ).join('')}</div></div>
-          </section>
+            ${divider(faceIcon, 'Head & Face')}
+            <div class="cz-group">${HEAD_AND_FACE.map(row).join('')}</div>
 
-          <section class="cz-view" data-view="appearance" hidden>
-            <button type="button" class="cz-back" data-go="main">‹ Back</button>
-            <div class="cz-group"><span>Face presets</span><div class="cz-row cz-presets">${presets}</div></div>
-            ${APPEARANCE.map(([f, label, values]) => `<div class="cz-group"><span>${label}</span><div class="cz-row">${chips(f, values)}</div></div>`).join('')}
-          </section>
+            ${divider(scissorsIcon, 'Hair')}
+            <div class="cz-group">${HAIR.map(row).join('')}</div>
+
+            ${divider(footballIcon, 'Player', ' data-tone="black"')}
+            <div class="cz-group">
+              <div class="cz-item cz-fields">
+                ${field('First name', '<input data-input="first" maxlength="24" autocomplete="off" />')}
+                ${field('Last name', '<input data-input="last" maxlength="24" autocomplete="off" />')}
+                ${field('Shirt name', '<input data-input="shirtName" maxlength="16" autocomplete="off" />')}
+                ${field('Number', '<input data-input="num" type="number" min="1" max="99" />')}
+                ${field('Nationality', `<select data-input="nationality">${nations}</select>`, true)}
+              </div>
+              ${item('Position', POSITIONS.map((p) => chip(`data-pos="${p}"`, p)).join(''))}
+            </div>
+
+            ${divider(brushIcon, 'Style', ' data-tone="black"')}
+            <div class="cz-group">
+              ${item('Boots', BOOTS.map((b, i) => swatch(`data-boots="${i}" title="${esc(b.name)}"`, `Boots: ${b.name}`, `linear-gradient(${b.upper} 60%, ${b.accent} 60%)`)).join(''))}
+              ${item('Celebration', CELEBRATIONS.map((c) => chip(`data-celebration="${c.id}"`, c.name)).join(''))}
+            </div>
+          </div>
         </div>
         <div class="cz-actions">
-          <button type="button" class="cz-save" data-action="save">Save as My Player</button>
-          <button type="button" class="cz-close" data-action="close">Back</button>
+          <button type="button" class="cz-button cz-button--save" data-action="save">
+            <img src="${saveIcon}" width="24" height="24" alt="" /><span>Save my Player</span>
+          </button>
+          <button type="button" class="cz-button" data-action="close">
+            <img src="${backIcon24}" width="24" height="24" alt="" /><span>Back</span>
+          </button>
           <span class="cz-status" role="status"></span>
         </div>
       </div>
-      <div class="cz-stage"><span class="cz-hint">Drag to rotate</span></div>`;
+      <div class="cz-stage">
+        <img class="cz-stage-bg" src="${stageBg}" alt="" />
+        <div class="cz-stage-backdrop"></div>
+        <span class="cz-hint">Drag to rotate</span>
+      </div>`;
   }
 
   // ---------------------------------------------------------------- form
@@ -180,15 +223,29 @@ export class CustomizeMenu {
     const shirt = this.root.querySelector<HTMLInputElement>('[data-input="shirtName"]')!;
     shirt.placeholder = p.last.toUpperCase();
     const on = (selector: string, test: (el: HTMLElement) => boolean) => {
-      for (const el of this.root.querySelectorAll<HTMLElement>(selector))
-        el.classList.toggle('is-on', test(el));
+      for (const el of this.root.querySelectorAll<HTMLElement>(selector)) {
+        const selected = test(el);
+        el.classList.toggle('is-on', selected);
+        el.setAttribute('aria-pressed', String(selected));
+      }
     };
     on('[data-pos]', (el) => el.dataset.pos === p.pos);
     on('[data-boots]', (el) => Number(el.dataset.boots) === this.draft.style.boots);
     on('[data-celebration]', (el) => el.dataset.celebration === this.draft.style.celebration);
     on('[data-field]', (el) => this.draft.face[el.dataset.field as keyof Face] === Number(el.dataset.value));
     on('[data-preset]', (el) => sameFace(PRESETS[Number(el.dataset.preset)], this.draft.face));
-    this.root.querySelector<HTMLImageElement>('.cz-face')!.src = faceThumb(this.draft.face, 36, 42);
+    this.drawThumbs();
+  }
+
+  /** Each option's thumbnail is the current face with that option picked. */
+  private drawThumbs(): void {
+    const key = JSON.stringify(this.draft.face);
+    if (key === this.thumbFace) return;
+    this.thumbFace = key;
+    for (const canvas of this.root.querySelectorAll<HTMLCanvasElement>('[data-field] canvas')) {
+      const { field, value } = canvas.parentElement!.dataset as { field: keyof Face; value: string };
+      drawPortrait(canvas, { ...this.draft.face, [field]: Number(value) }, field);
+    }
   }
 
   private onInput(e: Event): void {
@@ -218,8 +275,7 @@ export class CustomizeMenu {
     const el = (e.target as HTMLElement).closest<HTMLElement>('button');
     if (!el) return;
     const d = el.dataset;
-    if (d.go) this.setView(d.go as View);
-    else if (d.pos) this.draft.player.pos = d.pos as MyPlayer['player']['pos'];
+    if (d.pos) this.draft.player.pos = d.pos as MyPlayer['player']['pos'];
     else if (d.boots) this.draft.style.boots = Number(d.boots);
     else if (d.celebration) this.draft.style.celebration = d.celebration as MyPlayer['style']['celebration'];
     else if (d.preset) this.draft.face = { ...PRESETS[Number(d.preset)] };
@@ -237,14 +293,13 @@ export class CustomizeMenu {
     e.stopImmediatePropagation();
     if (e.code !== 'Escape') return;
     e.preventDefault();
-    if (this.view !== 'main') this.setView('main');
-    else this.hide();
+    this.hide();
   }
 
   private changed(): void {
     this.syncForm();
     this.refreshPreview();
-    this.setStatus('Unsaved changes.');
+    this.setStatus('Unsaved changes');
   }
 
   private save(): void {
@@ -252,21 +307,13 @@ export class CustomizeMenu {
     if (!mp) return;
     this.draft = mp;
     this.syncForm();
-    if (!saveMyPlayer(mp)) return this.setStatus('Could not save: browser storage is unavailable.');
+    if (!saveMyPlayer(mp)) return this.setStatus('Could not save: browser storage is unavailable');
     this.onSave(mp);
-    this.setStatus('Saved. My Player joins your team.');
+    this.setStatus('Saved');
   }
 
   private setStatus(text: string): void {
     this.status.textContent = text;
-  }
-
-  private setView(view: View): void {
-    this.view = view;
-    for (const section of this.root.querySelectorAll<HTMLElement>('.cz-view')) {
-      section.hidden = section.dataset.view !== view;
-    }
-    this.root.querySelector('.cz-scroll')!.scrollTop = 0;
   }
 
   // ---------------------------------------------------------------- preview
@@ -290,6 +337,7 @@ export class CustomizeMenu {
         dt,
         sliding: false,
         falling: false,
+        diving: false,
         charging: false,
         holding: false,
       });
@@ -320,7 +368,7 @@ export class CustomizeMenu {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;
-    this.stage.prepend(renderer.domElement);
+    this.stage.querySelector('.cz-stage-backdrop')!.after(renderer.domElement);
     this.renderer = renderer;
 
     this.scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x1d3a24, 1.1));
@@ -336,7 +384,7 @@ export class CustomizeMenu {
 
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(1.4, 48),
-      new THREE.MeshStandardMaterial({ color: 0x2a6f36, roughness: 1 }),
+      new THREE.ShadowMaterial({ opacity: 0.45 }), // only the shadow, over the background
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;

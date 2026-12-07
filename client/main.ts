@@ -161,10 +161,6 @@ const pause = new PauseMenu({
     for (const e of state.events) onEvent(e);
     resume();
   },
-  customize: () => {
-    pause.hide();
-    customize.show(() => pause.show());
-  },
   quit: () => {
     pause.hide();
     menu.show();

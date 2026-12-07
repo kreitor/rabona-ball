@@ -166,6 +166,8 @@ export interface PoseInput {
   sliding: boolean;
   /** Knocked over by a foul. */
   falling: boolean;
+  /** A keeper's dive (the view lays the body out sideways). */
+  diving: boolean;
   charging: boolean;
   holding: boolean;
 }
@@ -282,6 +284,19 @@ export class PlayerRig {
       target.RightLeg = 0.6;
       target.LeftLeg = 0.9;
       target.Spine = 0.2;
+    }
+    if (input.diving) {
+      // Keeper's dive: arms stretched out past the head, legs long behind.
+      target.RightArm = -2.9;
+      target.LeftArm = -2.9;
+      target.RightForeArm = -0.1;
+      target.LeftForeArm = -0.1;
+      target.RightUpLeg = 0.15;
+      target.LeftUpLeg = -0.1;
+      target.RightLeg = 0.3;
+      target.LeftLeg = 0.2;
+      target.Spine = 0;
+      target.Neck = 0;
     }
     if (input.holding) {
       // Keeper with the ball in hand: arms forward, cradling it at chest height.

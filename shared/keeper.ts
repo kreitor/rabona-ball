@@ -1,5 +1,5 @@
 import { CONFIG } from './config';
-import { clamp, DEG2RAD } from './math';
+import { clamp, DEG2RAD, vec3 } from './math';
 import type { Vec3 } from './math';
 import type { MatchEvent, MatchState, PlayerInput, PlayerState, Team } from './types';
 
@@ -24,17 +24,152 @@ export function isHolding(state: MatchState, p: PlayerState): boolean {
  * and not too fast (harder shots are parried by the body collision instead).
  */
 export function canCatch(state: MatchState, p: PlayerState): boolean {
-  if (p.role !== 'keeper' || p.sentOff || p.fallTimer > 0 || p.controlLockout > 0 || state.keeperHold)
+  if (
+    p.role !== 'keeper' ||
+    p.sentOff ||
+    p.fallTimer > 0 ||
+    p.diveRecover > 0 ||
+    p.controlLockout > 0 ||
+    state.keeperHold
+  )
     return false;
   const { pos, vel } = state.ball;
-  if (!inOwnPenaltyArea(p.team, pos) || pos.y > KP.catchHeight) return false;
-  const gap = Math.hypot(pos.x - p.pos.x, pos.z - p.pos.z) - P.radius - B.radius;
-  if (gap > KP.catchReach) return false;
-  return Math.hypot(vel.x - p.vel.x, vel.y, vel.z - p.vel.z) <= KP.catchMaxSpeed;
+  if (!inOwnPenaltyArea(p.team, pos)) return false;
+  if (isDiving(p)) {
+    diveBody(p, segA, segB);
+    if (distToSegment(pos, segA, segB) - KP.dive.bodyRadius - B.radius > KP.dive.catchReach) return false;
+  } else {
+    if (pos.y > KP.catchHeight) return false;
+    const gap = Math.hypot(pos.x - p.pos.x, pos.z - p.pos.z) - P.radius - B.radius;
+    if (gap > KP.catchReach) return false;
+  }
+  const limit = isDiving(p) ? KP.dive.catchMaxSpeed : KP.catchMaxSpeed;
+  return Math.hypot(vel.x - p.vel.x, vel.y, vel.z - p.vel.z) <= limit;
+}
+
+// ------------------------------------------------------------------ diving
+
+const D = KP.dive;
+const segA = vec3();
+const segB = vec3();
+
+export function isDiving(p: PlayerState): boolean {
+  return p.diveTimer > 0;
+}
+
+/** In a dive or down after one: the keeper isn't on their feet. */
+export function isDiveDown(p: PlayerState): boolean {
+  return p.diveTimer > 0 || p.diveRecover > 0;
+}
+
+/** The diving body as a capsule segment: from just behind the hips out to the hands (stretching out). */
+export function diveBody(p: PlayerState, a: Vec3, b: Vec3): void {
+  const h = p.diveHeight;
+  const length = D.bodyLength * clamp((D.duration - p.diveTimer) / D.extendTime, 0.3, 1);
+  a.x = p.pos.x - p.diveDirX * 0.2;
+  a.z = p.pos.z - p.diveDirZ * 0.2;
+  a.y = h;
+  b.x = p.pos.x + p.diveDirX * length;
+  b.z = p.pos.z + p.diveDirZ * length;
+  b.y = h;
+}
+
+function distToSegment(q: Vec3, a: Vec3, b: Vec3): number {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const abz = b.z - a.z;
+  const len2 = abx * abx + aby * aby + abz * abz;
+  const t = len2 > 0 ? clamp(((q.x - a.x) * abx + (q.y - a.y) * aby + (q.z - a.z) * abz) / len2, 0, 1) : 0;
+  return Math.hypot(q.x - (a.x + abx * t), q.y - (a.y + aby * t), q.z - (a.z + abz * t));
+}
+
+/**
+ * Should this keeper dive now? Looks at where a loose ball heading for their goal will cross
+ * the keeper's line (x = keeper's x). Dives if it passes beyond standing reach but within dive
+ * reach, low enough, soon enough, and would end up on or near the goal. Returns true if a dive
+ * started.
+ */
+export function maybeDive(state: MatchState, p: PlayerState, dt: number, events: MatchEvent[]): boolean {
+  if (p.role !== 'keeper' || p.sentOff || isDiveDown(p) || p.fallTimer > 0 || state.keeperHold) {
+    p.diveWatch = 0;
+    return false;
+  }
+  if (!shotComing(state, p)) {
+    p.diveWatch = 0;
+    return false;
+  }
+  p.diveWatch += dt;
+  if (p.diveWatch < D.reactionTime) return false; // still reacting
+
+  const { pos, vel } = state.ball;
+  const t = (p.pos.x - pos.x) / vel.x;
+  if (t <= 0 || t > D.lookAhead) return false;
+
+  const z = pos.z + vel.z * t;
+  const y = Math.max(B.radius, pos.y + vel.y * t - (B.gravity * t * t) / 2);
+  if (y > D.maxHeight + D.bodyRadius) return false;
+  const lateral = z - p.pos.z;
+  const standing = P.radius + B.radius + KP.catchReach;
+  if (Math.abs(lateral) <= standing && y <= KP.catchHeight) return false; // straight at them
+  if (Math.abs(lateral) > D.reach) return false;
+
+  const dir = Math.sign(lateral) || 1;
+  // Move the hips so the ball meets the body around two-thirds of the way to the hands.
+  const travel = Math.max(0, Math.abs(lateral) - D.bodyLength * 0.65);
+  const speed = clamp(travel / Math.max(t, 0.12), 1.5, D.maxSpeed);
+  p.diveTimer = D.duration;
+  p.diveRecover = 0;
+  p.diveDirX = 0;
+  p.diveDirZ = dir;
+  p.diveHeight = clamp(y, D.minHeight, D.maxHeight);
+  p.diveWatch = 0;
+  p.vel.x = 0;
+  p.vel.z = dir * speed;
+  p.keeperRushing = false;
+  p.pendingKick = null;
+  events.push({ type: 'keeperDive', player: p.id });
+  return true;
+}
+
+/** A loose ball moving at a fair pace toward this keeper's goal, on (or near) target. */
+function shotComing(state: MatchState, p: PlayerState): boolean {
+  if (state.ballOwner >= 0 || p.controlLockout > 0 || !inOwnPenaltyArea(p.team, p.pos)) return false;
+  const { pos, vel } = state.ball;
+  const goalX = p.team === 'home' ? -HALF_L : HALF_L;
+  if (vel.x * Math.sign(goalX - pos.x) <= 0 || Math.hypot(vel.x, vel.z) < D.minBallSpeed) return false;
+  if ((p.pos.x - pos.x) / vel.x <= 0) return false; // already past the keeper
+  const tGoal = (goalX - pos.x) / vel.x;
+  return Math.abs(pos.z + vel.z * tGoal) <= F.goal.width / 2 + D.onTargetMargin;
+}
+
+/** Advance a dive (in the air, then down on the ground). Replaces stepPlayer for the keeper. */
+export function stepDive(p: PlayerState, dt: number): void {
+  if (p.diveTimer > 0) {
+    p.diveTimer = Math.max(0, p.diveTimer - dt);
+    if (p.diveTimer === 0) p.diveRecover = D.recoverTime;
+  } else {
+    p.diveRecover = Math.max(0, p.diveRecover - dt);
+    const k = Math.max(0, 1 - 10 * dt); // sliding to a stop on the ground
+    p.vel.x *= k;
+    p.vel.z *= k;
+  }
+  p.controlLockout = Math.max(0, p.controlLockout - dt);
+  p.kickCooldown = Math.max(0, p.kickCooldown - dt);
+  p.pos.x += p.vel.x * dt;
+  p.pos.z += p.vel.z * dt;
+  const limZ = F.width / 2 - P.radius;
+  p.pos.z = clamp(p.pos.z, -limZ, limZ);
+}
+
+/** Caught (or the play stopped): back on their feet. */
+export function endDive(p: PlayerState): void {
+  p.diveTimer = 0;
+  p.diveRecover = 0;
 }
 
 export function startHold(state: MatchState, p: PlayerState): void {
   state.keeperHold = { player: p.id, time: 0 };
+  endDive(p);
   p.pendingKick = null;
   p.shootHeld = false;
   p.shootHeldTime = 0;
@@ -57,6 +192,29 @@ export function pinBall(state: MatchState, p: PlayerState): void {
   vel.x = p.vel.x;
   vel.y = 0;
   vel.z = p.vel.z;
+}
+
+/**
+ * A keeper with the ball in their hands can't be challenged: opponents are kept outside
+ * holdClearance (they can't start a slide either; see stepMatch).
+ */
+export function keepOpponentsAway(state: MatchState, keeper: PlayerState): void {
+  for (const q of state.players) {
+    if (q.team === keeper.team || q.sentOff) continue;
+    const dx = q.pos.x - keeper.pos.x;
+    const dz = q.pos.z - keeper.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d >= KP.holdClearance) continue;
+    const nx = d > 1e-6 ? dx / d : keeper.team === 'home' ? 1 : -1;
+    const nz = d > 1e-6 ? dz / d : 0;
+    q.pos.x = keeper.pos.x + nx * KP.holdClearance;
+    q.pos.z = keeper.pos.z + nz * KP.holdClearance;
+    const into = q.vel.x * nx + q.vel.z * nz;
+    if (into < 0) {
+      q.vel.x -= into * nx;
+      q.vel.z -= into * nz;
+    }
+  }
 }
 
 /** Remaining hold time as 0..1 (1 = just caught), or 0 when nobody is holding. */

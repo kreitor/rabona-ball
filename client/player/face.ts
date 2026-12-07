@@ -33,6 +33,14 @@ export const OPT = {
   beard: ['None', 'Stubble', 'Moustache', 'Goatee', 'Beard'],
 };
 
+/** Head shapes (same order as OPT.head): width, jaw taper, chin forward. */
+export const HEAD_SHAPES = [
+  { w: 1, j: 0.24, c: 1 },
+  { w: 1.04, j: 0.06, c: 1.2 },
+  { w: 0.92, j: 0.3, c: 0.95 },
+  { w: 1.07, j: 0.12, c: 0.85 },
+];
+
 /** How many choices each face field has. */
 export const FACE_RANGE: Record<keyof Face, number> = {
   skin: SKIN.length,
@@ -382,4 +390,64 @@ export function faceThumb(f: Face, w = 72, h = 84): string {
   g.fillRect(0, 0, w, h);
   drawFront(g, 0, 0, w, h, f);
   return c.toDataURL();
+}
+
+/** Where each feature sits down the head (fraction of the head's height), for zoomed thumbnails. */
+const FEATURE_Y: Partial<Record<keyof Face, number>> = { brows: 0.42, eyes: 0.47, nose: 0.55, mouth: 0.64 };
+
+let strip: HTMLCanvasElement | null = null;
+
+/**
+ * A front portrait of the head for option buttons: the head's outline (from its shape) with the
+ * strip painted on it, so hair and beard show as in 3D. `focus` zooms in on that feature
+ * (brows, eyes, nose, mouth); other fields show the whole head. Draws into `out` (square).
+ */
+export function drawPortrait(out: HTMLCanvasElement, f: Face, focus?: keyof Face): void {
+  const S = out.width;
+  const g = out.getContext('2d')!;
+  strip ??= document.createElement('canvas');
+  strip.width = 512;
+  strip.height = 256;
+  drawHeadStrip(strip.getContext('2d')!, 0, 0, 512, 256, f);
+
+  const zoomY = focus && FEATURE_Y[focus];
+  const zoom = zoomY ? 2.6 : 1;
+  const H = S * 0.86 * zoom; // head height
+  const sh = HEAD_SHAPES[f.head];
+  const R = (H / 2) * 0.68; // half width of a plain head
+  const cx = S / 2;
+  const top = zoomY ? S / 2 - zoomY * H : S * 0.07;
+  const cy = top + H / 2;
+  const sk = SKIN[f.skin];
+
+  g.clearRect(0, 0, S, S);
+  g.save();
+  // neck
+  g.fillStyle = shade(sk, -30);
+  g.fillRect(cx - R * 0.5, cy + H * 0.3, R, H);
+  // head outline: a sphere, tapered at the jaw like headGeometry
+  g.beginPath();
+  for (let i = 0; i <= 40; i++) {
+    const yn = 1 - (2 * i) / 40;
+    const t = Math.min(1, Math.max(0, -yn));
+    const hw = Math.sqrt(Math.max(0, 1 - yn * yn)) * sh.w * (1 - sh.j * t * t * (3 - 2 * t));
+    g.lineTo(cx + hw * R, cy - (yn * H) / 2);
+  }
+  for (let i = 40; i >= 0; i--) {
+    const yn = 1 - (2 * i) / 40;
+    const t = Math.min(1, Math.max(0, -yn));
+    const hw = Math.sqrt(Math.max(0, 1 - yn * yn)) * sh.w * (1 - sh.j * t * t * (3 - 2 * t));
+    g.lineTo(cx - hw * R, cy - (yn * H) / 2);
+  }
+  g.closePath();
+  g.clip();
+  const w = R * 2 * sh.w;
+  g.drawImage(strip, 512 * 0.3, 0, 512 * 0.4, 256, cx - w / 2, top, w, H);
+  // roundness
+  const light = g.createRadialGradient(cx - R * 0.3, cy - H * 0.2, R * 0.2, cx, cy, H * 0.6);
+  light.addColorStop(0, 'rgba(255,255,255,.12)');
+  light.addColorStop(1, 'rgba(0,0,0,.28)');
+  g.fillStyle = light;
+  g.fillRect(0, 0, S, S);
+  g.restore();
 }

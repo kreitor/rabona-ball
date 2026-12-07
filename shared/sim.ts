@@ -5,7 +5,17 @@ import { CONFIG } from './config';
 import { giveControl, onBodyContact, updateBallControl } from './control';
 import { detectFouls, parkOffPitch } from './foul';
 import { awardSetPiece, endSetPiece, setPieceInput, stepSetPiece, takerSpot } from './setpiece';
-import { isHolding, pinBall, stepKeeperHold } from './keeper';
+import {
+  diveBody,
+  isDiveDown,
+  isDiving,
+  isHolding,
+  keepOpponentsAway,
+  maybeDive,
+  pinBall,
+  stepDive,
+  stepKeeperHold,
+} from './keeper';
 import { vec3 } from './math';
 import {
   createPlayer,
@@ -174,6 +184,13 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
         : p.id === state.controlled
           ? input
           : aiInput(state, p);
+    if (state.phase === 'play' && !frozen) maybeDive(state, p, dt, events);
+    if (isDiveDown(p)) {
+      // Diving (or down after it): no control until back on their feet.
+      stepDive(p, dt);
+      for (const b of BUTTONS) p.prevButtons[b] = cmd[b];
+      continue;
+    }
     if (isHolding(state, p) && !setPiece) {
       // Ball in the keeper's hands: X throws, D kicks long (or automatically after the limit).
       stepKeeperHold(state, cmd, dt, events);
@@ -183,7 +200,17 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
     }
     const taking = state.setPiece?.stage === 'ready' && state.setPiece.taker === p.id;
     const context = setPiece ? 'attack' : playContext(state.possession, p.team);
-    const result = stepPlayer(p, ball, cmd, context, dt, events, taking || state.ballOwner === p.id);
+    // Nobody may challenge a keeper with the ball in their hands: no slides while they hold it.
+    const protectedHold = state.keeperHold && players[state.keeperHold.player].team !== p.team;
+    const result = stepPlayer(
+      p,
+      ball,
+      protectedHold ? { ...cmd, secondary: false } : cmd,
+      context,
+      dt,
+      events,
+      taking || state.ballOwner === p.id,
+    );
     if (taking) {
       if (result.kicked) {
         endSetPiece(state); // taken: open play again
@@ -212,7 +239,10 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
   if (players[state.controlled].sentOff) handOver(state, nearestOutfielder(state, human.team), input);
   separatePlayers(players);
   const holder = state.keeperHold ? players[state.keeperHold.player] : null;
-  if (holder) pinBall(state, holder);
+  if (holder) {
+    keepOpponentsAway(state, holder);
+    pinBall(state, holder);
+  }
   for (const e of events) {
     if (e.type === 'kick') {
       const s = state.stats[players[e.player].team];
@@ -266,17 +296,23 @@ function stepFreeBall(state: MatchState, dt: number): void {
   // Ball vs bodies (vertical capsules). A sliding player is on the ground: just a low sphere.
   for (const p of players) {
     if (p.sentOff) continue;
-    capA.x = capB.x = p.pos.x;
-    capA.z = capB.z = p.pos.z;
-    capA.y = P.radius;
-    capB.y = isSliding(p) || isDown(p) ? P.radius : P.height - P.radius;
+    let radius: number = P.radius;
+    if (isDiving(p)) {
+      diveBody(p, capA, capB); // stretched out sideways in the air
+      radius = CONFIG.keeper.dive.bodyRadius;
+    } else {
+      capA.x = capB.x = p.pos.x;
+      capA.z = capB.z = p.pos.z;
+      capA.y = P.radius;
+      capB.y = isSliding(p) || isDown(p) || isDiveDown(p) ? P.radius : P.height - P.radius;
+    }
     const hit = collideSphereCapsule(
       ball.pos,
       ball.vel,
       B.radius,
       capA,
       capB,
-      P.radius,
+      radius,
       P.ballRestitution,
       p.vel,
     );

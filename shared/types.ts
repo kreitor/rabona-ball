@@ -86,6 +86,16 @@ export interface PlayerState {
   keeperRushing: boolean;
   /** > 0: can't gain control of the ball (just kicked it). */
   controlLockout: number;
+  /** Sprint held while moving this step (the dribble magnet is weaker at a sprint). */
+  sprinting: boolean;
+  /** Keeper dive: > 0 while in the air, then `diveRecover` on the ground. Sideways direction and the height of the dive. */
+  diveTimer: number;
+  diveRecover: number;
+  diveDirX: number;
+  diveDirZ: number;
+  diveHeight: number;
+  /** How long a keeper has seen a shot coming at their goal (the dive's reaction time). */
+  diveWatch: number;
 }
 
 /** 'setPiece': play stopped for a foul, then a free kick or penalty (see CONFIG.setPiece). */
@@ -145,6 +155,7 @@ export type MatchEvent =
   | { type: 'control'; player: number; how: ControlHow }
   | { type: 'keeperRelease'; player: number; kind: 'throw' | 'punt'; auto: boolean }
   | { type: 'keeperRush'; team: Team }
+  | { type: 'keeperDive'; player: number }
   | { type: 'bounce'; speed: number }
   | { type: 'goal'; team: Team }
   | { type: 'kickoff' }

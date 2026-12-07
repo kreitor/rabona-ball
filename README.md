@@ -93,11 +93,12 @@ home outfielder) or **Solo** (one player and a ball, for practice). ONLINE is no
 
 ## My Player
 
-**CUSTOMIZE** on the main menu (or **CUSTOMIZATION** on the pause screen) opens My Player: name,
-shirt name (the last name if left empty; printed on the back), number 1–99, nationality, position
-(GK, DEF, MID, FWD), appearance (face presets, head shape, skin, hair and colour, facial hair, eyes
-and colour, brows, nose, mouth) and style (boots, celebration). The preview on the right shows the
-player in the current home kit; drag it to turn them. **Save as My Player** stores it in
+**CUSTOMIZE** on the main menu opens My Player, one
+scrolling page: face presets, head and face (head shape, skin, brows, eyes and colour, nose, mouth),
+hair (style, colour, facial hair), player details (name, shirt name — the last name if left empty;
+printed on the back — number 1–99, nationality, position GK / DEF / MID / FWD) and style (boots,
+celebration). Shape options show a drawn portrait of your face with that option. The preview on
+the right shows the player in the current home kit; drag it to turn them. **Save my Player** stores it in
 localStorage (`rabona-ball:my-player`, versioned JSON; `face` has the same fields as Kit Room's
 `player.json`).
 

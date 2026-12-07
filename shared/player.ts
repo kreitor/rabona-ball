@@ -57,6 +57,13 @@ export function createPlayer(spec: PlayerSpec): PlayerState {
     sentOff: false,
     keeperRushing: false,
     controlLockout: 0,
+    sprinting: false,
+    diveTimer: 0,
+    diveRecover: 0,
+    diveDirX: 0,
+    diveDirZ: 1,
+    diveHeight: 0,
+    diveWatch: 0,
   };
 }
 
@@ -135,6 +142,7 @@ export function stepPlayer(
       P.maxSpeed * (input.sprint ? P.sprintMultiplier : 1) * (p.shootHeld ? P.chargeSpeedMultiplier : 1);
     const rate = (move.mag > 0.01 ? P.acceleration : P.deceleration) * dt;
     approachVelocity(p, move.x * speed, move.z * speed, rate);
+    p.sprinting = input.sprint && move.mag > 0.01;
     integrate(p, dt);
     if (move.mag > P.turnInputThreshold) {
       p.facing = turnToward(p.facing, Math.atan2(move.z, move.x), P.turnRate * dt);
@@ -254,26 +262,42 @@ function kick(p: PlayerState, ball: BallState, input: PlayerInput, kind: KickKin
     dirZ = move.z / move.mag;
   }
 
+  // Only the run-up along the kick adds pace: sideways running must not bend it off its line.
+  const runUp = Math.max(0, p.vel.x * dirX + p.vel.z * dirZ) * K.inheritPlayerVelocity;
   let horizontal: number;
   let vy: number;
   if (kind === 'pass') {
     horizontal = K.pass.speed;
     vy = K.pass.lift;
+  } else if (kind === 'lob') {
+    const lift = K.lob.liftDeg * DEG2RAD;
+    horizontal = K.lob.speed * Math.cos(lift);
+    vy = K.lob.speed * Math.sin(lift);
   } else {
-    const speed = kind === 'lob' ? K.lob.speed : lerp(K.shot.minSpeed, K.shot.maxSpeed, power);
-    const lift =
-      (kind === 'lob' ? K.lob.liftDeg : lerp(K.shot.minLiftDeg, K.shot.maxLiftDeg, power)) * DEG2RAD;
-    horizontal = speed * Math.cos(lift);
-    vy = speed * Math.sin(lift);
+    horizontal = lerp(K.shot.minSpeed, K.shot.maxSpeed, power);
+    vy = shotLift(p, ball, horizontal + runUp, power);
   }
 
-  // Only the run-up along the kick adds pace: sideways running must not bend it off its line.
-  const runUp = Math.max(0, p.vel.x * dirX + p.vel.z * dirZ) * K.inheritPlayerVelocity;
   ball.vel.x = dirX * (horizontal + runUp);
   ball.vel.z = dirZ * (horizontal + runUp);
   ball.vel.y = vy;
   p.kickCooldown = K.cooldown;
   p.controlLockout = CONFIG.control.kickLockout;
+}
+
+/**
+ * Upward speed that puts a shot at its power's height (CONFIG.kick.shot) when it reaches the goal
+ * line: flight time with quadratic drag, t = (e^(k·d) − 1) / (k·v), then y = y0 + vy·t − g·t²/2.
+ */
+function shotLift(p: PlayerState, ball: BallState, horizontal: number, power: number): number {
+  const S = K.shot;
+  const goalX = (p.team === 'home' ? 1 : -1) * (F.length / 2);
+  const d = Math.max(0.5, Math.abs(goalX - ball.pos.x));
+  const k = B.airDrag;
+  const t = (Math.exp(k * d) - 1) / (k * horizontal);
+  const height = lerp(S.minHeight, S.maxHeight, power ** S.heightCurve);
+  const vy = (height - ball.pos.y + (B.gravity * t * t) / 2) / t;
+  return clamp(vy, 0, horizontal * Math.tan(S.maxLiftDeg * DEG2RAD));
 }
 
 /**

@@ -125,8 +125,16 @@ export const CONFIG = {
       farPostBias: 0.25,
       minSpeed: 14,
       maxSpeed: 29,
-      minLiftDeg: 4,
-      maxLiftDeg: 14,
+      /**
+       * Power also sets how high the shot is when it reaches the goal line: from minHeight (a
+       * low drive) to maxHeight at full power, along power^heightCurve. maxHeight is just over
+       * the bar, so a full-power shot can fly over, as it can stray wide. The lift needed for
+       * that height is worked out from the distance, capped at maxLiftDeg.
+       */
+      minHeight: 0.15,
+      maxHeight: 2.1,
+      heightCurve: 1.6,
+      maxLiftDeg: 30,
     },
   },
 
@@ -218,8 +226,14 @@ export const CONFIG = {
     /** Spring toward the dribble point. Kept soft so the ball still feels free. */
     stiffness: 55,
     damping: 11,
-    /** Cap on the magnet's acceleration (m/s²): "a little" magnet. */
+    /** Cap on the magnet's acceleration (m/s²). */
     maxAccel: 28,
+    /**
+     * Magnet strength multipliers (stiffness and maxAccel; damping by the square root, so the
+     * spring stays as damped): sprinting, and not sprinting.
+     */
+    magnetSprint: 1.5,
+    magnetWalk: 1.75,
     /** Control is lost if the ball gets this far from the body surface. */
     releaseGap: 1.0,
     /** After kicking, the kicker can't regain control for this long. */
@@ -233,8 +247,8 @@ export const CONFIG = {
     claimRange: 3.5,
 
     // ---- handling (inside the keeper's own penalty area)
-    /** A keeper catches a ball within this gap of their body surface... */
-    catchReach: 0.6,
+    /** Standing, a keeper catches a ball within this gap of their body surface (wider: dive)... */
+    catchReach: 0.3,
     /** ...up to this height... */
     catchHeight: 2.3,
     /** ...if it is slower than this (faster shots are parried off the body). */
@@ -254,6 +268,38 @@ export const CONFIG = {
     throw: { arriveSpeed: 3, minSpeed: 7, maxSpeed: 17, aimConeDeg: 70 },
     /** D: kick it long into play. */
     punt: { speed: 21, liftDeg: 32 },
+    /** Opponents are kept at least this far (centre to centre) from a keeper holding the ball. */
+    holdClearance: 1.6,
+
+    /**
+     * Diving. A keeper dives sideways for a ball heading at their goal that will pass beyond
+     * standing reach but within `reach` of their centre, if it gets there within `lookAhead`.
+     * While diving the body is a low capsule from the hips out to the hands (`bodyLength`) at the
+     * ball's predicted height (between minHeight and maxHeight); a ball within `catchReach` of it
+     * is caught if slower than catchMaxSpeed (parried otherwise). Then the keeper is down for
+     * `recoverTime`.
+     */
+    dive: {
+      minBallSpeed: 7,
+      /** The keeper must have seen the shot coming for this long before they can dive. */
+      reactionTime: 0.25,
+      /** Time to stretch out from the hips to full length. */
+      extendTime: 0.18,
+      lookAhead: 0.45,
+      reach: 2.0,
+      maxSpeed: 3.5,
+      /** A diving keeper holds on only to shots slower than this; quicker ones are parried. */
+      catchMaxSpeed: 17,
+      duration: 0.55,
+      recoverTime: 0.6,
+      bodyLength: 0.9,
+      bodyRadius: 0.25,
+      catchReach: 0.4,
+      minHeight: 0.3,
+      maxHeight: 1.9,
+      /** Only for shots that would end up within this distance of the goal mouth (no diving at passes). */
+      onTargetMargin: 0.6,
+    },
   },
 
   /** 5v5 sandbox AI. Players not under human control generate their own PlayerInput. */
@@ -405,6 +451,9 @@ export const CONFIG = {
     slideLean: 1.25,
     /** How far a fouled player tips over toward the direction they were hit (radians). */
     fallLean: 1.45,
+    /** A diving keeper lies out sideways (radians), shifted back along the dive so the hands lead. */
+    diveLean: 1.45,
+    diveShift: 0.45,
     /** The ref zone keeps the decision up this long (s) after play restarts. */
     refZoneLinger: 1,
     /** Procedural animation of the player models. */

@@ -3,8 +3,6 @@ import { CONFIG, type MatchState, type Team, type TeamStats } from '../shared';
 export interface PauseActions {
   resume(): void;
   restart(): void;
-  /** CUSTOMIZATION: the My Player screen. */
-  customize(): void;
   /** QUIT TO MAIN MENU. */
   quit(): void;
   /** Whether the pause screen may open now (not over the main menu). */
@@ -135,9 +133,6 @@ export class PauseMenu {
         break;
       case 'restart':
         this.actions.restart();
-        break;
-      case 'customize':
-        this.actions.customize();
         break;
       case 'quit':
         this.actions.quit();

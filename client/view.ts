@@ -5,6 +5,8 @@ import {
   copyVec3,
   humanPlayer,
   humanTakingSetPiece,
+  isDiveDown,
+  isDiving,
   isDown,
   isHolding,
   isSliding,
@@ -71,6 +73,10 @@ class PlayerView {
   private tipX = 0;
   private tipZ = 0;
   private readonly tipAxis = new THREE.Vector3();
+  /** Smoothed body offset (local) for a keeper's dive: up off the ground, back along the dive. */
+  private lift = 0;
+  private shiftX = 0;
+  private shiftZ = 0;
 
   constructor(
     p: PlayerState,
@@ -113,7 +119,18 @@ class PlayerView {
   tip(p: PlayerState, dt: number): void {
     let tx = 0;
     let tz = 0;
-    if (isDown(p)) {
+    let lift = 0;
+    let sx = 0;
+    let sz = 0;
+    if (isDiveDown(p)) {
+      // Keeper's dive: laid out sideways, in the air at the dive's height, then down on the ground.
+      const rel = Math.atan2(p.diveDirZ, p.diveDirX) - p.facing;
+      tx = Math.cos(rel) * R.diveLean;
+      tz = Math.sin(rel) * R.diveLean;
+      sx = -Math.cos(rel) * R.diveShift;
+      sz = -Math.sin(rel) * R.diveShift;
+      lift = isDiving(p) ? Math.max(0, p.diveHeight - 0.2) : 0;
+    } else if (isDown(p)) {
       // World direction of the hit, relative to facing → local (x forward, z = facing + 90°).
       const rel = Math.atan2(p.fallDirZ, p.fallDirX) - p.facing;
       tx = Math.cos(rel) * R.fallLean;
@@ -124,6 +141,11 @@ class PlayerView {
     const k = 1 - Math.exp(-R.anim.blend * dt);
     this.tipX += (tx - this.tipX) * k;
     this.tipZ += (tz - this.tipZ) * k;
+    this.lift += (lift - this.lift) * k;
+    this.shiftX += (sx - this.shiftX) * k;
+    this.shiftZ += (sz - this.shiftZ) * k;
+    // Local +X is forward, local +Z is facing + 90° (as for the tip direction above).
+    this.body.position.set(this.shiftX, this.lift, this.shiftZ);
     const angle = Math.hypot(this.tipX, this.tipZ);
     if (angle < 1e-4) {
       this.body.quaternion.identity();
@@ -146,6 +168,7 @@ class PlayerView {
       dt,
       sliding: isSliding(p),
       falling: isDown(p),
+      diving: isDiveDown(p),
       charging: p.shootHeld,
       holding,
     });

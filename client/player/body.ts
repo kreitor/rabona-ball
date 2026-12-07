@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Face } from './face';
+import { HEAD_SHAPES, type Face } from './face';
 import { ATLAS, G, type Part } from './texture';
 
 /**
@@ -56,12 +56,7 @@ function fixSeam(g: THREE.BufferGeometry): void {
 export function headGeometry(f: Face): THREE.BufferGeometry {
   const g = new THREE.SphereGeometry(1, 30, 22, -Math.PI / 2);
   const P = g.attributes.position;
-  const sh = [
-    { w: 1, j: 0.24, c: 1 },
-    { w: 1.04, j: 0.06, c: 1.2 },
-    { w: 0.92, j: 0.3, c: 0.95 },
-    { w: 1.07, j: 0.12, c: 0.85 },
-  ][f.head];
+  const sh = HEAD_SHAPES[f.head];
   const [nl, nw] = [
     [1, 1],
     [0.95, 1.5],
