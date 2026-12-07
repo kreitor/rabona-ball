@@ -4,7 +4,7 @@ import { collideSphereCapsule } from './collide';
 import { CONFIG } from './config';
 import { giveControl, onBodyContact, updateBallControl } from './control';
 import { detectFouls, parkOffPitch } from './foul';
-import { awardSetPiece, endSetPiece, setPieceInput, stepSetPiece, takerSpot } from './setpiece';
+import { awardSetPiece, endSetPiece, holdOffBall, setPieceInput, stepSetPiece, takerSpot } from './setpiece';
 import {
   diveBody,
   isDiveDown,
@@ -35,6 +35,7 @@ import {
   type PlayerState,
   type Team,
   type TeamStats,
+  type MatchRules,
 } from './types';
 
 const P = CONFIG.player;
@@ -47,9 +48,10 @@ const B = CONFIG.ball;
  * Modes: 'solo' is one player and a ball; '5v5' is a keeper and four outfield players a side,
  * with every player the human isn't controlling driven by the sandbox AI.
  */
-export function createMatch(mode: GameMode = 'solo'): MatchState {
+export function createMatch(mode: GameMode = 'solo', rules: Partial<MatchRules> = {}): MatchState {
   const state: MatchState = {
     mode,
+    rules: { fouls: true, cards: true, ...rules },
     tick: 0,
     time: 0,
     phase: 'play',
@@ -83,21 +85,25 @@ function emptyStats(): TeamStats {
 function buildSquads(mode: GameMode): PlayerSpec[] {
   if (mode === 'solo') {
     const { number } = CONFIG.teams.home.player;
-    return [{ id: 0, team: 'home', role: 'outfield', number, slotX: P.kickoffX, slotZ: 0 }];
+    const slot = CONFIG.formation.length - 1;
+    return [{ id: 0, team: 'home', role: 'outfield', number, slot, slotX: P.kickoffX, slotZ: 0 }];
   }
+  const lineup =
+    mode === '3v3' ? CONFIG.formation3v3 : CONFIG.formation.map((spot, slot) => ({ ...spot, slot }));
   const specs: PlayerSpec[] = [];
   for (const team of ['home', 'away'] as Team[]) {
     const sign = team === 'home' ? 1 : -1;
-    CONFIG.formation.forEach((slot, i) => {
+    for (const spot of lineup) {
       specs.push({
         id: specs.length,
         team,
-        role: i === 0 ? 'keeper' : 'outfield',
-        number: CONFIG.teams[team].numbers[i],
-        slotX: slot.x * sign,
-        slotZ: slot.z * sign,
+        role: spot.slot === 0 ? 'keeper' : 'outfield',
+        number: CONFIG.teams[team].numbers[spot.slot],
+        slot: spot.slot,
+        slotX: spot.x * sign,
+        slotZ: spot.z * sign,
       });
-    });
+    }
   }
   return specs;
 }
@@ -105,7 +111,8 @@ function buildSquads(mode: GameMode): PlayerSpec[] {
 /** The home player who takes kickoffs (and starts under human control). */
 function kickoffTaker(state: MatchState): number {
   if (state.mode === 'solo') return 0;
-  const taker = state.players[CONFIG.formation.length - 1];
+  const home = state.players.filter((p) => p.team === 'home');
+  const taker = home[home.length - 1]; // the forward
   return taker.sentOff ? nearestOutfielder(state, 'home').id : taker.id;
 }
 
@@ -210,6 +217,7 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
       dt,
       events,
       taking || state.ballOwner === p.id,
+      players,
     );
     if (taking) {
       if (result.kicked) {
@@ -231,16 +239,17 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
     }
     if (result.tackled) giveControl(state, p, 'tackle', events);
   }
-  if (state.phase === 'play') {
+  if (state.phase === 'play' && state.rules.fouls) {
     detectFouls(state, events);
     const stop = events.find((e) => e.type === 'foul' && e.stopped);
     if (stop?.type === 'foul') awardSetPiece(state, players[stop.player], players[stop.victim]);
   }
   if (players[state.controlled].sentOff) handOver(state, nearestOutfielder(state, human.team), input);
   separatePlayers(players);
+  holdOffBall(state);
   const holder = state.keeperHold ? players[state.keeperHold.player] : null;
   if (holder) {
-    keepOpponentsAway(state, holder);
+    keepOpponentsAway(state, holder, dt);
     pinBall(state, holder);
   }
   for (const e of events) {

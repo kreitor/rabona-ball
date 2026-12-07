@@ -11,6 +11,7 @@ import {
   type PlayerInput,
   type PlayerState,
   type SetPiece,
+  type SetPieceKind,
   type Team,
 } from './types';
 
@@ -25,6 +26,12 @@ const HALF_W = F.width / 2;
 const sign = (team: Team) => (team === 'home' ? 1 : -1);
 
 /**
+ * How far the taking team's opponents keep from the ball at a free kick: CONFIG.setPiece's
+ * opponentMagnets times the magnet's reach (a player gains control of a ball this close).
+ */
+export const FREE_KICK_DISTANCE = SP.opponentMagnets * (P.radius + CONFIG.control.pickupReach + B.radius);
+
+/**
  * A stopping foul: the fouled team will restart with a penalty (foul inside the offender's own
  * penalty area) or a free kick from where it happened. Play freezes now; the whistle follows after
  * CONFIG.setPiece.whistleDelay.
@@ -32,15 +39,23 @@ const sign = (team: Team) => (team === 'home' ? 1 : -1);
 export function awardSetPiece(state: MatchState, offender: PlayerState, victim: PlayerState): void {
   const team = victim.team;
   const penalty = inOwnPenaltyArea(offender.team, victim.pos);
+  startSetPiece(state, penalty ? 'penalty' : 'freeKick', team, victim.pos.x, victim.pos.z);
+}
+
+/**
+ * Start a free kick or penalty for `team` (a penalty goes on the spot; a free kick at x, z, kept
+ * a metre inside the pitch). Play freezes now; the whistle follows after CONFIG.setPiece.whistleDelay.
+ * Fouls call it through awardSetPiece; the admin panel calls it directly.
+ */
+export function startSetPiece(state: MatchState, kind: SetPieceKind, team: Team, px = 0, pz = 0): void {
+  const penalty = kind === 'penalty';
   const margin = 1;
-  const x = penalty
-    ? sign(team) * (HALF_L - F.penaltySpot)
-    : clamp(victim.pos.x, -HALF_L + margin, HALF_L - margin);
-  const z = penalty ? 0 : clamp(victim.pos.z, -HALF_W + margin, HALF_W - margin);
+  const x = penalty ? sign(team) * (HALF_L - F.penaltySpot) : clamp(px, -HALF_L + margin, HALF_L - margin);
+  const z = penalty ? 0 : clamp(pz, -HALF_W + margin, HALF_W - margin);
   const gx = sign(team) * HALF_L - x;
   const len = Math.hypot(gx, z) || 1;
   state.setPiece = {
-    kind: penalty ? 'penalty' : 'freeKick',
+    kind,
     team,
     x,
     z,
@@ -59,10 +74,59 @@ export function awardSetPiece(state: MatchState, offender: PlayerState, victim: 
 export function stepSetPiece(state: MatchState, dt: number, events: MatchEvent[]): void {
   const sp = state.setPiece!;
   sp.timer -= dt;
+  if (sp.stage === 'setup' && everyoneInPlace(state, sp)) sp.timer = 0;
   if (sp.timer > 0) return;
   if (sp.stage === 'delay') blowStop(state, sp, events);
   else if (sp.stage === 'setup') blowRestart(state, sp, events);
   else forceKick(state, sp);
+}
+
+/** Set-up: the restart whistle goes as soon as everyone is in place (no waiting out the clock). */
+export function everyoneInPlace(state: MatchState, sp: SetPiece): boolean {
+  return state.players.every((p) => {
+    if (p.sentOff) return true;
+    const t = setPieceTarget(sp, p);
+    return Math.hypot(t.x - p.pos.x, t.z - p.pos.z) <= SP.inPlace;
+  });
+}
+
+/**
+ * After everyone moves, from the restart whistle: the taking team's opponents may move until the kick, but no closer to the
+ * ball than FREE_KICK_DISTANCE (at a penalty: outside the area and penaltyClearance from the spot;
+ * the keeper stays on the line).
+ */
+export function holdOffBall(state: MatchState): void {
+  const sp = state.setPiece;
+  // Only once it's ready: during set-up everyone walks to a spot that already keeps the distance
+  // (pushing them out on the way would leave players stuck behind the ball).
+  if (!sp || sp.stage !== 'ready') return;
+  for (const p of state.players) {
+    if (p.sentOff || p.team === sp.team || (sp.kind === 'penalty' && p.role === 'keeper')) continue;
+    const min = sp.kind === 'penalty' ? SP.penaltyClearance : FREE_KICK_DISTANCE;
+    const dx = p.pos.x - sp.x;
+    const dz = p.pos.z - sp.z;
+    const d = Math.hypot(dx, dz);
+    if (d < min) {
+      const nx = d > 1e-6 ? dx / d : -sign(sp.team);
+      const nz = d > 1e-6 ? dz / d : 0;
+      p.pos.x = sp.x + nx * min;
+      p.pos.z = sp.z + nz * min;
+      const into = p.vel.x * nx + p.vel.z * nz;
+      if (into < 0) {
+        p.vel.x -= into * nx;
+        p.vel.z -= into * nz;
+      }
+    }
+    if (sp.kind === 'penalty') {
+      // Outside the area: no further in than its edge.
+      const a = sign(sp.team);
+      const edge = HALF_L - F.penaltyArea.depth - P.radius;
+      if (p.pos.x * a > edge && Math.abs(p.pos.z) < F.penaltyArea.width / 2 + P.radius) {
+        p.pos.x = edge * a;
+        if (p.vel.x * a > 0) p.vel.x = 0;
+      }
+    }
+  }
 }
 
 /** Whistle: the ball goes on the spot, the taker is chosen and everyone heads for their position. */
@@ -171,7 +235,14 @@ export function setPieceInput(state: MatchState, p: PlayerState, human: PlayerIn
     const far = Math.hypot(t.x - p.pos.x, t.z - p.pos.z) > 3;
     return { ...moveTo(p, t.x, t.z, 0.15), sprint: far };
   }
-  if (p.id !== sp.taker) return NO_INPUT;
+  if (p.id !== sp.taker) {
+    // Until the kick the defending side may move (the human's player): no actions, and
+    // holdOffBall keeps them their distance.
+    if (p.team !== sp.team && p.id === state.controlled) {
+      return { ...NO_INPUT, moveX: human.moveX, moveZ: human.moveZ, sprint: human.sprint };
+    }
+    return NO_INPUT;
+  }
   const cmd = p.id === state.controlled ? human : aiTakerInput(state, sp, p);
   return sp.kind === 'penalty' ? { ...cmd, primary: false, secondary: false } : cmd;
 }
@@ -212,7 +283,7 @@ function aiTakerInput(state: MatchState, sp: SetPiece, p: PlayerState): PlayerIn
 /** Is an opponent of the taking team too close to the ball? */
 function tooClose(sp: SetPiece, p: PlayerState): boolean {
   if (p.team === sp.team) return false;
-  const min = sp.kind === 'penalty' ? SP.penaltyClearance : SP.freeKickDistance;
+  const min = sp.kind === 'penalty' ? SP.penaltyClearance : FREE_KICK_DISTANCE;
   return Math.hypot(p.pos.x - sp.x, p.pos.z - sp.z) < min - 0.05;
 }
 
@@ -249,7 +320,7 @@ export function setPieceTarget(sp: SetPiece, p: PlayerState): { x: number; z: nu
     sp,
     x,
     z,
-    sp.kind === 'penalty' ? SP.penaltyClearance : defending ? SP.freeKickDistance : 1.5,
+    sp.kind === 'penalty' ? SP.penaltyClearance : defending ? FREE_KICK_DISTANCE : 1.5,
   ));
   return {
     x: clamp(x, -HALF_L + 0.6, HALF_L - 0.6),

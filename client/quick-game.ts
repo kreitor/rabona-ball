@@ -1,73 +1,91 @@
 import * as THREE from 'three';
-import { CONFIG, type GameMode, type Team } from '../shared';
+import { CONFIG, type Team } from '../shared';
 import arrowLeft from './icons/arrow-left-line.svg';
 import arrowRight from './icons/arrow-right-line.svg';
 import backIcon from './icons/back-icon.svg';
 import brushIcon from './icons/brush-2-fill-ink.svg';
 import footballIcon from './icons/football-fill-ink.svg';
 import settingsIcon from './icons/settings-2-fill-ink.svg';
-import triangleIcon from './icons/triangle-fill.svg';
+import thumbIcon from './icons/thumb-up-fill.svg';
 import background from './images/quick-game-bg.png';
 import rabonaMark from './images/rabona-mark.svg';
 import { PlayerRig, type PlayerModelLibrary } from './players';
-import { buildSlot, loadPicked, loadTeams, panelColor, savePicked, type MatchTeam } from './teams';
+import {
+  buildSlot,
+  inKit,
+  kitsFor,
+  loadPicked,
+  loadTeams,
+  savePicked,
+  type KitChoice,
+  type MatchTeam,
+} from './teams';
 
 export interface QuickGameActions {
-  /** KICK OFF with these teams (home is yours). */
+  /** KICK OFF with these teams (home is yours), each already in the kit it wears. */
   kickOff(teams: Record<Team, MatchTeam>): void;
   /** BACK from team selection: the main menu. */
   back(): void;
-  /** SETTINGS: the main menu's settings; `onBack` returns here. */
+  /** SETTINGS; `onBack` returns here. */
   settings(onBack: () => void): void;
-  /** KITS: the Customize screen; `onBack` returns here. */
-  kits(onBack: () => void): void;
-  mode(): GameMode;
-  setMode(mode: GameMode): void;
 }
 
-type View = 'teams' | 'ready';
+type View = 'teams' | 'ready' | 'kits';
 const TEAMS: readonly Team[] = ['home', 'away'];
+const KIT_NAMES = { home: 'HOME', away: 'AWAY' } as const;
 
 const CONFIRM_KEYS = ['Enter', 'Space', ...CONFIG.input.keys.primary];
 const BACK_KEYS = ['Escape', 'Backspace'];
 const PAD = { confirm: 0, back: 1, up: 12, down: 13, left: 14, right: 15 } as const;
 
-/** One player shown on the screen: the model, its rig and where it is drawn. */
+/** One player shown on the screen: the model, its rig, and the team and kit it was built in. */
 interface Shown {
-  team: MatchTeam;
+  key: string;
   root: THREE.Group;
   rig: PlayerRig | null;
   dispose?: () => void;
 }
 
 /**
- * QUICK GAME (Figma "QUICK GAME" and "QUICK GAME > Teams selected"). Screen 1 picks the two teams
- * with the arrows, each shown by one of its players (picked at random); NEXT goes to screen 2,
- * the two teams side by side with KICK OFF, MODE, SETTINGS, KITS and BACK.
+ * QUICK GAME (Figma "QUICK GAME", "QUICK GAME > Teams selected" and "... > Kits").
+ *
+ *  - Screen 1 picks the two teams with the arrows: each team's logo on its third colour.
+ *    NEXT goes to screen 2.
+ *  - Screen 2: the two teams, each a player (picked at random) in front of the team's logo, with
+ *    KICK OFF, SETTINGS, KITS and BACK.
+ *  - KITS: each side's player full length, HOME / AWAY under them; APPLY keeps the choice.
+ *    Until you choose, the away team switches to its away kit when the shirts clash.
  *
  * Keyboard: on screen 1 the arrows change the highlighted team, Enter moves from your team to the
- * opponent and then on (NEXT), Esc goes back. On screen 2 the arrows move along the menu.
+ * opponent and then on (NEXT), Esc goes back. On screen 2 the arrows move along the menu. In KITS
+ * up / down pick the side, left / right the kit, Enter applies.
  */
 export class QuickGame {
   private readonly root = document.getElementById('quick-game') as HTMLElement;
   private teams: MatchTeam[] = [];
   private readonly picked: Record<Team, number> = { home: 0, away: 1 };
-  /** Screen 1: the team the keyboard changes. */
+  /** KITS: what each side wears (null: not chosen, the clash rule decides). */
+  private kits: KitChoice | null = null;
+  /** KITS screen: the choice being made, kept on APPLY. */
+  private draftKits: KitChoice = { home: 'home', away: 'home' };
+  /** Screen 1 and KITS: the side the keyboard changes. */
   private focus: Team = 'home';
   /** Screen 2: the selected menu item. */
   private selected = 0;
   private view: View = 'teams';
   private open = false;
-  /** In SETTINGS or KITS, coming back here. */
+  /** In SETTINGS, coming back here. */
   private away = false;
   private padPrev = new Set<string>();
 
-  // One renderer draws both players into their boxes (scissored), over the panels.
+  // One renderer draws both players into their boxes (scissored).
   private renderer: THREE.WebGLRenderer | null = null;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.05, 50);
   private readonly shown: Partial<Record<Team, Shown>> = {};
   private readonly holders: Record<Team, THREE.Group> = { home: new THREE.Group(), away: new THREE.Group() };
+  /** Which squad slot each side shows (picked at random per team). */
+  private readonly showSlot: Partial<Record<Team, { team: string; slot: number }>> = {};
   private lastFrame = 0;
 
   constructor(
@@ -86,7 +104,7 @@ export class QuickGame {
     return this.open;
   }
 
-  /** Teams are being picked (this screen, or SETTINGS / KITS opened from it). */
+  /** Teams are being picked (this screen, or SETTINGS opened from it). */
   get isPicking(): boolean {
     return this.open || this.away;
   }
@@ -102,7 +120,6 @@ export class QuickGame {
     this.away = false;
     this.root.hidden = false;
     this.setView(view);
-    this.showMode();
     loadTeams()
       .then((teams) => {
         if (this.teams.length === 0) this.useTeams(teams);
@@ -136,11 +153,10 @@ export class QuickGame {
     if (!this.open) return;
     if (fresh('left')) this.step(-1);
     if (fresh('right')) this.step(1);
-    if (fresh('up') && this.view === 'teams') this.focus = 'home';
-    if (fresh('down') && this.view === 'teams') this.focus = 'away';
+    if (fresh('up')) this.setFocus('home');
+    if (fresh('down')) this.setFocus('away');
     if (fresh('confirm')) this.confirm();
     if (fresh('back')) this.back();
-    if (fresh('up') || fresh('down')) this.refresh();
   }
 
   // ---------------------------------------------------------------- teams
@@ -166,6 +182,7 @@ export class QuickGame {
     do i = (i + dir + n) % n;
     while (i === other);
     this.picked[side] = i;
+    this.kits = null; // new teams: back to the automatic choice
     this.refresh();
   }
 
@@ -173,34 +190,73 @@ export class QuickGame {
     return this.teams[this.picked[side]];
   }
 
-  /** Names, colours, highlight and the players shown. */
+  /** What each side wears now: the KITS choice, or the clash rule. */
+  private wearing(): KitChoice {
+    if (this.kits) return this.kits;
+    const home = this.team('home');
+    const away = this.team('away');
+    if (!home || !away) return { home: 'home', away: 'home' };
+    return { home: 'home', away: kitsFor({ home, away }).away.kit === away.kit ? 'home' : 'away' };
+  }
+
+  /** The teams as they'll play: each in its kit. */
+  private dressed(choice = this.wearing()): Record<Team, MatchTeam> | null {
+    const home = this.team('home');
+    const away = this.team('away');
+    if (!home || !away) return null;
+    return { home: inKit(home, choice.home), away: inKit(away, choice.away) };
+  }
+
+  /** Names, logos, colours, highlight and the players shown. */
   private refresh(): void {
+    const dressed = this.dressed(this.view === 'kits' ? this.draftKits : undefined);
     for (const side of TEAMS) {
       const team = this.team(side);
       for (const name of this.root.querySelectorAll<HTMLElement>(`[data-name="${side}"]`)) {
         name.textContent = team?.name ?? '';
       }
+      for (const logo of this.root.querySelectorAll<HTMLImageElement>(`[data-logo="${side}"]`)) {
+        if (team && logo.dataset.src !== team.logo) {
+          logo.dataset.src = team.logo;
+          logo.src = team.logo;
+        }
+        logo.hidden = !team;
+      }
       const panel = this.root.querySelector<HTMLElement>(`.qg-panel[data-team="${side}"]`)!;
-      if (team) panel.style.background = panelColor(team);
+      if (team) panel.style.background = team.panel;
       this.root
         .querySelector(`.qg-team[data-team="${side}"]`)!
         .classList.toggle('is-focused', this.view === 'teams' && this.focus === side);
-      if (team && this.shown[side]?.team !== team) this.showPlayer(side, team);
+      // KITS: the kit names and arrows.
+      const kit = this.draftKits[side];
+      this.root.querySelector(`[data-kit-name="${side}"]`)!.textContent = KIT_NAMES[kit];
+      const picker = this.root.querySelector<HTMLElement>(`.qg-kit-pick[data-team="${side}"]`)!;
+      picker.classList.toggle('is-focused', this.view === 'kits' && this.focus === side);
+      for (const arrow of picker.querySelectorAll<HTMLElement>('[data-kit-step]')) {
+        arrow.setAttribute('aria-disabled', String(!team?.awayKit));
+      }
+      if (this.view !== 'teams' && dressed) this.showPlayer(side, dressed[side]);
     }
-    fitText(this.root.querySelector<HTMLElement>('.qg-versus')!, 600);
+    fitText(this.root.querySelector<HTMLElement>('.qg-versus')!, 420);
   }
 
-  /** Show a random player of the team on that side. */
+  /** Show a player of the team (the same one while the team stays), in the kit it wears. */
   private showPlayer(side: Team, team: MatchTeam): void {
+    let pick = this.showSlot[side];
+    if (pick?.team !== team.id) {
+      // Any outfield player (the keeper's kit is a different colour).
+      pick = { team: team.id, slot: 1 + Math.floor(Math.random() * (team.slots.length - 1)) };
+      this.showSlot[side] = pick;
+    }
+    const key = `${team.id}/${pick.slot}/${JSON.stringify(team.kit)}`;
+    if (this.shown[side]?.key === key) return;
     const old = this.shown[side];
     old?.root.removeFromParent();
     old?.dispose?.();
     const holder = new THREE.Group();
-    const shown: Shown = { team, root: holder, rig: null };
+    const shown: Shown = { key, root: holder, rig: null };
     this.shown[side] = shown;
-    // Any outfield player (the keeper's kit is a different colour).
-    const slot = team.slots[1 + Math.floor(Math.random() * (team.slots.length - 1))];
-    buildSlot(team, slot, false, this.library)
+    buildSlot(team, team.slots[pick.slot], false, this.library)
       .then(({ object, dispose }) => {
         if (this.shown[side] !== shown) return dispose?.();
         shown.dispose = dispose;
@@ -220,6 +276,9 @@ export class QuickGame {
     if (d.step) {
       this.focus = d.team as Team;
       this.change(this.focus, Number(d.step));
+    } else if (d.kitStep) {
+      this.focus = d.team as Team;
+      this.changeKit(this.focus);
     } else if (d.action) this.act(d.action);
   }
 
@@ -232,30 +291,35 @@ export class QuickGame {
         this.back();
         break;
       case 'kickoff': {
-        const home = this.team('home');
-        const away = this.team('away');
-        if (!home || !away) return;
-        savePicked(home, away);
+        const dressed = this.dressed();
+        if (!dressed) return;
+        savePicked(this.team('home')!, this.team('away')!);
         this.hide();
         this.away = false;
-        this.actions.kickOff({ home, away });
+        this.actions.kickOff(dressed);
         break;
       }
-      case 'mode':
-        this.actions.setMode(this.actions.mode() === '5v5' ? 'solo' : '5v5');
-        this.showMode();
-        break;
       case 'settings':
         this.hide();
         this.away = true;
         this.actions.settings(() => this.show('ready'));
         break;
       case 'kits':
-        this.hide();
-        this.away = true;
-        this.actions.kits(() => this.show('ready'));
+        this.draftKits = { ...this.wearing() };
+        this.setView('kits');
+        break;
+      case 'apply':
+        this.kits = { ...this.draftKits };
+        this.setView('ready');
         break;
     }
+  }
+
+  /** KITS: the other kit for a side (only teams with an away kit have a choice). */
+  private changeKit(side: Team): void {
+    if (!this.team(side)?.awayKit) return;
+    this.draftKits[side] = this.draftKits[side] === 'home' ? 'away' : 'home';
+    this.refresh();
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -264,16 +328,22 @@ export class QuickGame {
     e.stopImmediatePropagation();
     if (e.code === 'ArrowLeft') this.step(-1);
     else if (e.code === 'ArrowRight') this.step(1);
-    else if (this.view === 'teams' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
-      this.focus = e.code === 'ArrowUp' ? 'home' : 'away';
-      this.refresh();
+    else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+      this.setFocus(e.code === 'ArrowUp' ? 'home' : 'away');
     } else if (e.repeat) return;
     else if (CONFIRM_KEYS.includes(e.code)) this.confirm();
     else if (BACK_KEYS.includes(e.code)) this.back();
   }
 
+  private setFocus(side: Team): void {
+    if (this.view === 'ready') return;
+    this.focus = side;
+    this.refresh();
+  }
+
   private step(dir: number): void {
     if (this.view === 'teams') this.change(this.focus, dir);
+    else if (this.view === 'kits') this.changeKit(this.focus);
     else this.select(Math.max(0, Math.min(this.menuItems().length - 1, this.selected + dir)));
   }
 
@@ -283,10 +353,12 @@ export class QuickGame {
         this.focus = 'away';
         this.refresh();
       } else this.act('next');
-    } else this.menuItems()[this.selected]?.click();
+    } else if (this.view === 'kits') this.act('apply');
+    else this.menuItems()[this.selected]?.click();
   }
 
   private back(): void {
+    if (this.view === 'kits') return this.setView('ready'); // the choice isn't kept
     if (this.view === 'ready') return this.setView('teams');
     if (this.focus === 'away') {
       this.focus = 'home';
@@ -301,8 +373,11 @@ export class QuickGame {
     for (const section of this.root.querySelectorAll<HTMLElement>('.qg-view')) {
       section.hidden = section.dataset.view !== view;
     }
-    if (view === 'teams') this.focus = 'home';
-    this.select(0);
+    this.root.querySelector('.qg-title h1')!.textContent = view === 'kits' ? 'kits' : 'quick game';
+    // Screen 1 has no players: the canvas stays out of the way (a cleared canvas can show black).
+    this.root.querySelector<HTMLElement>('.qg-stage')!.hidden = view === 'teams';
+    if (view !== 'ready') this.focus = 'home';
+    if (view === 'ready') this.select(0);
     this.refresh();
   }
 
@@ -313,11 +388,6 @@ export class QuickGame {
   private select(index: number): void {
     this.selected = index;
     this.menuItems().forEach((item, i) => item.classList.toggle('is-selected', i === index));
-  }
-
-  private showMode(): void {
-    const label = this.root.querySelector<HTMLElement>('[data-bind="qg-mode"]')!;
-    label.textContent = this.actions.mode() === '5v5' ? '5V5' : 'SOLO';
   }
 
   // ---------------------------------------------------------------- 3D
@@ -351,7 +421,7 @@ export class QuickGame {
     this.scene.add(rim, this.holders.home, this.holders.away);
   }
 
-  /** Draw each team's player into its box: a close-up on screen 1, full length on screen 2. */
+  /** Draw each side's player into its box: chest up in front of the logo, or full length (KITS). */
   private render(dt: number): void {
     const renderer = this.renderer!;
     const canvas = renderer.domElement;
@@ -361,6 +431,7 @@ export class QuickGame {
     renderer.setScissor(0, 0, w, h);
     renderer.setViewport(0, 0, w, h);
     renderer.clear();
+    if (this.view === 'teams') return;
     const box = this.root.getBoundingClientRect();
     for (const side of TEAMS) {
       const shown = this.shown[side];
@@ -375,22 +446,19 @@ export class QuickGame {
         holding: false,
       });
       const target = this.root.querySelector<HTMLElement>(
-        this.view === 'teams' ? `.qg-panel[data-team="${side}"]` : `.qg-full[data-team="${side}"]`,
+        this.view === 'ready' ? `.qg-side[data-team="${side}"]` : `.qg-kit-side[data-team="${side}"]`,
       );
       if (!target || !shown) continue;
       const r = target.getBoundingClientRect();
-      const inset = this.view === 'teams' ? 3 : 0; // inside the panel's border
-      const x = r.left - box.left + inset;
-      const y = r.top - box.top + inset;
-      const rw = r.width - 2 * inset;
-      const rh = r.height - 2 * inset;
-      if (rw <= 0 || rh <= 0) continue;
+      const x = r.left - box.left;
+      const y = r.top - box.top;
+      if (r.width <= 0 || r.height <= 0) continue;
       // Only this side's player in this box.
       this.holders.home.visible = side === 'home';
       this.holders.away.visible = side === 'away';
-      this.frameCamera(side, rw / rh);
-      renderer.setViewport(x, h - y - rh, rw, rh);
-      renderer.setScissor(x, h - y - rh, rw, rh);
+      this.frameCamera(side, r.width / r.height);
+      renderer.setViewport(x, h - y - r.height, r.width, r.height);
+      renderer.setScissor(x, h - y - r.height, r.width, r.height);
       renderer.render(this.scene, this.camera);
     }
   }
@@ -398,19 +466,20 @@ export class QuickGame {
   private frameCamera(side: Team, aspect: number): void {
     const cam = this.camera;
     cam.aspect = aspect;
-    if (this.view === 'teams') {
-      // Close-up from the head to the thighs, the player toward the outer edge of the panel.
-      const span = 1.1; // metres of player shown top to bottom
-      const dist = span / 2 / Math.tan((cam.fov * Math.PI) / 360);
+    const tan = Math.tan((cam.fov * Math.PI) / 360);
+    if (this.view === 'ready') {
+      // Design: the head a third of the way down the box, cut at the thighs; the player off
+      // centre toward the middle of the screen (70% across for home, 32% for away).
+      const span = 1.6;
       const across = span * aspect;
-      const offset = (side === 'home' ? 0.32 : -0.32) * across;
-      cam.position.set(offset, 1.28, dist);
-      cam.lookAt(offset, 1.28, 0);
+      const offset = (side === 'home' ? -0.2 : 0.18) * across;
+      cam.position.set(offset, 1.55, span / 2 / tan);
+      cam.lookAt(offset, 1.55, 0);
     } else {
-      const span = 1.95;
-      const dist = span / 2 / Math.tan((cam.fov * Math.PI) / 360);
-      cam.position.set(0, 0.92, dist);
-      cam.lookAt(0, 0.92, 0);
+      // KITS: full length, head near the top, feet near the bottom.
+      const span = 2.15;
+      cam.position.set(0, 0.93, span / 2 / tan);
+      cam.lookAt(0, 0.93, 0);
     }
     cam.updateProjectionMatrix();
   }
@@ -426,7 +495,7 @@ function fitText(el: HTMLElement, max: number): void {
 function markup(): string {
   const pick = (side: Team) => `
     <div class="qg-team" data-team="${side}">
-      <div class="qg-panel" data-team="${side}"></div>
+      <div class="qg-panel" data-team="${side}"><img class="qg-panel-logo" data-logo="${side}" alt="" hidden /></div>
       <div class="qg-pick">
         <button type="button" class="hud-box hud-box--dark qg-arrow" data-team="${side}" data-step="-1" aria-label="Previous team">
           <img src="${arrowLeft}" width="40" height="40" alt="" />
@@ -436,6 +505,16 @@ function markup(): string {
           <img src="${arrowRight}" width="40" height="40" alt="" />
         </button>
       </div>
+    </div>`;
+  const kitPick = (side: Team) => `
+    <div class="qg-kit-pick" data-team="${side}">
+      <button type="button" class="hud-box hud-box--dark qg-kit-arrow" data-team="${side}" data-kit-step="-1" aria-label="Previous kit">
+        <img src="${arrowLeft}" width="40" height="40" alt="" />
+      </button>
+      <div class="hud-box hud-box--dark qg-kit-name" data-kit-name="${side}">HOME</div>
+      <button type="button" class="hud-box hud-box--dark qg-kit-arrow" data-team="${side}" data-kit-step="1" aria-label="Next kit">
+        <img src="${arrowRight}" width="40" height="40" alt="" />
+      </button>
     </div>`;
   const item = (action: string, icon: string, label: string, extra = '') =>
     `<button type="button" class="hud-box qg-item${extra}" data-action="${action}"><img src="${icon}" width="40" height="40" alt="" />${label}</button>`;
@@ -459,22 +538,31 @@ function markup(): string {
     </section>
 
     <section class="qg-view qg-ready" data-view="ready" hidden>
-      <div class="qg-full" data-team="home"></div>
+      <div class="qg-side" data-team="home"><img class="qg-side-logo" data-logo="home" alt="" hidden /></div>
+      <div class="qg-side" data-team="away"><img class="qg-side-logo" data-logo="away" alt="" hidden /></div>
       <div class="qg-versus">
         <span class="hud-box qg-versus-name" data-name="home"></span>
         <span class="hud-box hud-box--dark qg-v">V</span>
         <span class="hud-box qg-versus-name" data-name="away"></span>
       </div>
-      <div class="qg-full" data-team="away"></div>
       <div class="qg-menu">
         ${item('kickoff', footballIcon, '<span>KICK OFF</span>', ' qg-item--wide')}
-        ${item('mode', triangleIcon, '<span>MODE <b data-bind="qg-mode"></b></span>')}
         ${item('settings', settingsIcon, '<span>Settings</span>')}
         ${item('kits', brushIcon, '<span>KITS</span>')}
-        <button type="button" class="hud-box hud-box--dark qg-item qg-item--wide" data-action="back">
+        <button type="button" class="hud-box hud-box--dark qg-item" data-action="back">
           <img src="${backIcon}" width="40" height="40" alt="" /><span>BACK</span>
         </button>
       </div>
+    </section>
+
+    <section class="qg-view qg-kits" data-view="kits" hidden>
+      <div class="qg-kit-side" data-team="home"></div>
+      <div class="qg-kit-side" data-team="away"></div>
+      ${kitPick('home')}
+      ${kitPick('away')}
+      <button type="button" class="hud-box qg-apply" data-action="apply">
+        <img src="${thumbIcon}" width="24" height="24" alt="" /><span>APPLY</span>
+      </button>
     </section>
 
     <canvas class="qg-stage"></canvas>`;

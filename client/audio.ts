@@ -4,6 +4,8 @@
  */
 export class Sfx {
   private ctx: AudioContext | null = null;
+  /** SETTINGS > SOUND FX. */
+  enabled = true;
 
   constructor() {
     const unlock = () => {
@@ -22,7 +24,7 @@ export class Sfx {
    */
   whistle(duration = 0.32): void {
     const ctx = this.context();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!this.enabled || !ctx || ctx.state !== 'running') return;
     const t0 = ctx.currentTime + 0.01;
     const t1 = t0 + duration;
 

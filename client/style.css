@@ -1037,9 +1037,11 @@ body {
   -webkit-backdrop-filter: blur(20px); /* Safari; must come first or the minifier drops the standard one */
   backdrop-filter: blur(20px);
 }
-/* The players are drawn here, inside their boxes only; everything else stays see-through. */
+/* The players are drawn here, inside their boxes only; everything else stays see-through.
+   Above the logos, under the buttons. */
 .qg-stage {
   position: absolute;
+  z-index: 1;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -1095,9 +1097,20 @@ body {
 .qg-panel {
   flex: 1;
   min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
   border: var(--hud-border) solid var(--hud-ink);
   background: var(--hud-panel);
   transition: background-color 0.2s;
+}
+/* The team's logo, 480 px in the design, on its third colour. */
+.qg-panel-logo {
+  display: block;
+  width: min(480px, 88%);
+  height: min(480px, 88%);
+  object-fit: contain;
 }
 .qg-pick {
   display: flex;
@@ -1190,43 +1203,61 @@ body {
   outline-offset: 3px;
 }
 
-/* ---- screen 2: teams selected */
-.qg-full {
+/* ---- screen 2: teams selected. Boxes in the 1400x800 frame: 451x504 at y 95, 24 from the edges. */
+.qg-side {
   position: absolute;
   top: calc(95 / 800 * 100%);
-  width: calc(266.4 / 1400 * 100%);
-  height: calc(460 / 800 * 100%);
+  width: calc(451 / 1400 * 100%);
+  height: calc(504 / 800 * 100%);
+  overflow: hidden;
 }
-.qg-full[data-team='home'] {
-  left: calc(115.8 / 1400 * 100%);
+.qg-side[data-team='home'] {
+  left: calc(24 / 1400 * 100%);
 }
-.qg-full[data-team='away'] {
-  right: calc(116.8 / 1400 * 100%);
+.qg-side[data-team='away'] {
+  right: calc(24 / 1400 * 100%);
+}
+/* The logo behind the player: 480 px at the top of the box (home centred, away 14 px past the edge). */
+.qg-side-logo {
+  position: absolute;
+  top: 0;
+  display: block;
+  width: calc(480 / 451 * 100%);
+  aspect-ratio: 1;
+}
+.qg-side[data-team='home'] .qg-side-logo {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.qg-side[data-team='away'] .qg-side-logo {
+  right: calc(-14 / 451 * 100%);
 }
 .qg-versus {
   --qg-scale: 1;
   position: absolute;
-  top: calc(318 / 800 * 100%);
+  z-index: 2;
+  top: calc(347 / 800 * 100%);
   left: 50%;
   display: flex;
-  align-items: stretch;
+  flex-direction: column;
+  align-items: center;
   gap: 3px;
-  border: var(--hud-border) solid var(--hud-ink);
-  background: var(--hud-panel);
   transform: translate(-50%, -50%);
 }
 .qg-versus-name {
-  padding: 20px 24px;
+  padding: 17px 21px; /* design: 20 / 24 minus the 3px stroke */
   font-size: calc(36px * var(--qg-scale));
   letter-spacing: 0.03em;
+  color: var(--hud-ink);
 }
 .qg-v {
-  padding: 0 16px;
-  border: 0;
+  padding: 1px 13px;
   font-size: 22px;
+  letter-spacing: 0.03em;
 }
 .qg-menu {
   position: absolute;
+  z-index: 2;
   top: calc(50% + 260px);
   left: 50%;
   width: min(960px, calc(100% - 48px));
@@ -1236,9 +1267,306 @@ body {
 }
 .qg-menu .qg-item {
   flex: none;
+  width: 140px;
 }
 .qg-menu .qg-item--wide {
   flex: 1;
+  width: auto;
   min-width: 0;
   align-items: flex-start;
+}
+
+/* ---- KITS: each side's half of the screen, the kit picker under the player, APPLY in the middle */
+.qg-kit-side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(676 / 1400 * 100%);
+}
+.qg-kit-side[data-team='home'] {
+  left: calc(24 / 1400 * 100%);
+}
+.qg-kit-side[data-team='away'] {
+  right: calc(24 / 1400 * 100%);
+}
+.qg-kit-pick {
+  position: absolute;
+  z-index: 2;
+  bottom: 151px;
+  display: flex;
+  gap: 3px;
+  transform: translateX(-50%);
+}
+.qg-kit-pick[data-team='home'] {
+  left: calc(50% - 338 / 1400 * 100%);
+}
+.qg-kit-pick[data-team='away'] {
+  left: calc(50% + 338 / 1400 * 100%);
+}
+.qg-kit-pick.is-focused {
+  outline: var(--hud-border) solid var(--hud-paper);
+  outline-offset: 3px;
+}
+.qg-kit-arrow {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+}
+.qg-kit-arrow img {
+  display: block;
+}
+.qg-kit-arrow:hover {
+  background: #2b3846;
+}
+.qg-kit-arrow[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: default;
+}
+.qg-kit-name {
+  width: 200px;
+  height: 64px;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+}
+.qg-apply {
+  position: absolute;
+  z-index: 2;
+  bottom: 41px;
+  left: 50%;
+  width: 208px;
+  gap: 16px;
+  padding: 15px 21px 15px 13px;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+  transform: translateX(-50%);
+}
+.qg-apply img {
+  display: block;
+}
+.qg-apply span {
+  text-box: trim-both cap alphabetic;
+}
+.qg-apply:hover,
+.qg-apply:focus-visible {
+  outline: var(--hud-border) solid var(--hud-paper);
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------ SETTINGS (Figma "SETTINGS > FROM MAIN
+   MENU" and "... > FROM GAME"): a 640px column, two-way switches. */
+.settings {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  background: #0a0c11;
+  color: var(--hud-paper);
+  font-family: var(--hud-font);
+  user-select: none;
+}
+.settings[hidden] {
+  display: none;
+}
+.settings button {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+/* From the main menu: the stadium image (2173x1241, centred 179.5 px below the middle) under a blur. */
+.st-bg,
+.st-backdrop {
+  display: none;
+}
+.settings[data-from='menu'] .st-bg,
+.settings[data-from='menu'] .st-backdrop {
+  display: block;
+}
+.st-bg {
+  position: absolute;
+  top: calc(50% + 179.5 / 800 * 100% - 1241 / 800 * 50%);
+  left: 50%;
+  width: calc(2172.8 / 1400 * 100%);
+  height: calc(1241 / 800 * 100%);
+  overflow: hidden;
+  transform: translateX(-50%);
+}
+.st-bg img {
+  position: absolute;
+  top: 0;
+  left: -47.47%;
+  width: 216.19%;
+  max-width: none;
+  height: 99.96%;
+}
+.st-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.26);
+  -webkit-backdrop-filter: blur(28px);
+  backdrop-filter: blur(28px);
+}
+.st-column {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  width: min(640px, 100% - 48px);
+  margin: 0 auto;
+  padding: 24px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.st-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.st-back {
+  display: flex;
+  padding: 12px;
+  border: 0;
+  background: none;
+}
+.st-back img {
+  display: block;
+}
+.st-title h1 {
+  margin: 0;
+  font: inherit;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-box: trim-both cap alphabetic;
+}
+.st-rows {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding-bottom: 120px;
+}
+.st-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px;
+}
+.st-label {
+  font-size: 18px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-box: trim-both cap alphabetic;
+}
+.st-tabs {
+  box-sizing: border-box;
+  width: 240px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 3px solid #1e2130;
+  background: rgba(32, 42, 53, 0.3);
+}
+/* The row the keyboard / gamepad changes (not in the design). */
+.st-row.is-selected .st-tabs {
+  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline-offset: 2px;
+}
+.st-tabs button {
+  flex: 1;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.st-tabs button span {
+  display: block;
+  opacity: 0.7;
+  text-box: trim-both cap alphabetic;
+}
+.st-tabs button.is-on {
+  background: var(--hud-paper);
+  color: #202a35;
+}
+.st-tabs button.is-on span {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------ admin panel (client/admin.ts) */
+.admin {
+  position: fixed;
+  top: 80px;
+  right: 12px;
+  z-index: 50;
+  width: 220px;
+  max-height: calc(100% - 100px);
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(10, 12, 17, 0.9);
+  border: 2px solid #1e2130;
+  color: #fff;
+  font:
+    12px/1.3 system-ui,
+    sans-serif;
+}
+.admin[hidden] {
+  display: none;
+}
+.admin header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.admin header b {
+  font-family: var(--hud-font);
+  font-weight: 400;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.admin small {
+  opacity: 0.5;
+}
+.admin h2 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+.admin-row {
+  display: flex;
+  gap: 4px;
+}
+.admin-row button {
+  flex: 1;
+}
+.admin-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.admin button {
+  padding: 6px 8px;
+  border: 1px solid #2c3850;
+  background: #182032;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.admin button:hover {
+  border-color: #9aa3b2;
+}
+.admin button.is-on {
+  background: #fff;
+  color: #0a0c11;
 }

@@ -72,7 +72,7 @@ function foul(
     holding ||
     Math.hypot(ball.pos.x - q.pos.x, ball.pos.z - q.pos.z) <= FO.offBallDistance;
   let card: Card | null = null;
-  if (severity >= FO.fallSeverity) {
+  if (severity >= FO.fallSeverity && state.rules.cards) {
     if (!onBall || (!p.slideIntent && severity >= FO.redSeverity)) card = 'red';
     // A keeper with the ball in hand stays up, but is still protected by the cards.
     else if ((fell || holding) && severity >= FO.yellowSeverity) card = 'yellow';

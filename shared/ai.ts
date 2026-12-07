@@ -57,7 +57,9 @@ function outfieldInput(state: MatchState, p: PlayerState): PlayerInput {
   const teamHasHuman = players[state.controlled]?.team === p.team;
   // At kickoff the other team keeps off the ball until the kicking-off team has touched it.
   const waitingForKickoff = state.possession === null && state.kickoffTeam !== p.team;
-  if (!teamHasHuman && !waitingForKickoff && owner?.team !== p.team && isChaser(state, p)) {
+  // Nobody chases a ball in the keeper's hands (they wait outside the area, below).
+  const held = state.keeperHold !== null;
+  if (!teamHasHuman && !waitingForKickoff && !held && owner?.team !== p.team && isChaser(state, p)) {
     const dist = Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z);
     if (owner) {
       // Opponent on the ball: follow (X) and slide in (D) when close, but only with a clear
@@ -82,8 +84,15 @@ function outfieldInput(state: MatchState, p: PlayerState): PlayerInput {
   }
 
   // Formation slot, shifted toward the ball.
-  const x = clamp(p.slotX + ball.pos.x * AI.shiftX, -HALF_L + 1, HALF_L - 1);
+  let x = clamp(p.slotX + ball.pos.x * AI.shiftX, -HALF_L + 1, HALF_L - 1);
   const z = clamp(p.slotZ + ball.pos.z * AI.shiftZ, -HALF_W + 1, HALF_W - 1);
+  // The other team's keeper has the ball in hand: wait outside their penalty area.
+  const holder = state.keeperHold ? players[state.keeperHold.player] : null;
+  if (holder && holder.team !== p.team && Math.abs(z) < CONFIG.field.penaltyArea.width / 2 + 1) {
+    const s = attackSign(p); // toward that keeper's goal
+    const edge = HALF_L - CONFIG.field.penaltyArea.depth - 1;
+    x = Math.min(x * s, edge) * s;
+  }
   return moveTo(p, x, z, AI.arriveRadius);
 }
 

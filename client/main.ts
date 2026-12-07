@@ -3,17 +3,20 @@ import {
   CONFIG,
   createMatch,
   humanTakingSetPiece,
+  resetKickoff,
   restartMatch,
   SIM_DT,
   stepMatch,
   type GameMode,
   type MatchEvent,
+  type MatchRules,
   type MatchState,
   type PlayerInput,
   type SetPiece,
   type Team,
 } from '../shared';
 import { buildArena } from './arena';
+import { AdminPanel } from './admin';
 import { Sfx } from './audio';
 import { BroadcastCamera } from './camera';
 import { CustomizeMenu } from './customize';
@@ -24,7 +27,8 @@ import { PauseMenu } from './pause';
 import { loadMyPlayer, type MyPlayer } from './player';
 import { PlayerModelLibrary } from './players';
 import { QuickGame } from './quick-game';
-import { kitsFor, slotName, SOLO_SLOT, type MatchTeam } from './teams';
+import { SettingsScreen, type GameSettings } from './settings';
+import { slotName, SOLO_SLOT, type MatchTeam } from './teams';
 import { captureSnapshot, createSnapshot, MatchView } from './view';
 
 const R = CONFIG.render;
@@ -70,6 +74,15 @@ resize();
 
 // ---------------------------------------------------------------- HUD, sound
 const sfx = new Sfx(); // before the menus: its first-key listener must see the key that unlocks audio
+
+// ---------------------------------------------------------------- settings
+const rulesOf = (v: GameSettings): MatchRules => ({ fouls: v.fouls, cards: v.cards });
+// Before the other screens: its key listener must run first while it's open (Esc goes back here).
+const settings = new SettingsScreen((v) => {
+  sfx.enabled = v.sound;
+  state.rules = rulesOf(v); // fouls and cards at once; the game mode from the next kick-off
+});
+sfx.enabled = settings.values.sound;
 const hud = new Hud();
 hud.nameOf = (s, p) => view.playerName(s, p);
 
@@ -77,7 +90,8 @@ function onEvent(e: MatchEvent): void {
   hud.onEvent(e, state);
   view.onEvent(e);
   if (e.type === 'kickoff') cam.cut();
-  if (e.type === 'whistle') sfx.whistle(); // play stopped for a foul, or the set piece may be taken
+  // Play stopped for a foul (a full blast); the set piece may be taken (a short one).
+  if (e.type === 'whistle') sfx.whistle(e.kind === 'restart' ? 0.14 : 0.32);
   if (e.type === 'goal') celebrationReady = e.team === 'home';
   if (e.type === 'kickoff') celebrationReady = false;
 }
@@ -101,19 +115,19 @@ function applyMyPlayer(s: MatchState): void {
   for (const team of ['home', 'away'] as Team[]) {
     const squad = s.players.filter((p) => p.team === team);
     const picked = teams?.[team];
-    squad.forEach((p, i) => {
-      const slot = s.mode === 'solo' ? SOLO_SLOT : i;
+    for (const p of squad) {
       p.number = picked
-        ? (picked.slots[slot]?.number ?? p.number)
+        ? (picked.slots[p.slot]?.number ?? p.number)
         : s.mode === 'solo'
           ? CONFIG.teams[team].player.number
-          : CONFIG.teams[team].numbers[i];
-    });
+          : CONFIG.teams[team].numbers[p.slot];
+    }
   }
   const home = s.players.filter((p) => p.team === 'home');
   myPlayerId = null;
   if (myPlayer) {
-    const me = s.mode === 'solo' ? home[0] : (home[SLOT[myPlayer.player.pos]] ?? home[home.length - 1]);
+    // Their position's slot; in 3v3 a midfielder plays up front.
+    const me = home.find((p) => p.slot === SLOT[myPlayer!.player.pos]) ?? home[home.length - 1];
     const clash = home.find((p) => p !== me && p.number === myPlayer!.player.num);
     if (clash) clash.number = me.number;
     me.number = myPlayer.player.num;
@@ -155,37 +169,37 @@ const menu = new MainMenu({
     menu.hide();
     customize.show(() => menu.show());
   },
+  settings: () => {
+    menu.hide();
+    settings.show('menu', () => menu.show());
+  },
 });
 
 /** The teams picked in QUICK GAME (null until the first one: the CONFIG.teams packs). */
 let teams: Record<Team, MatchTeam> | null = null;
 const quickGame = new QuickGame(
   {
-    kickOff: (chosen) => {
-      const picked = kitsFor(chosen);
+    kickOff: (picked) => {
       teams = picked;
       view.setTeams(picked);
       hud.setTeams(picked);
       const featured = picked.away.slots[SOLO_SLOT];
       hud.setAwayPlayer(featured.number, slotName(featured, library));
-      startMatch(menu.mode);
+      startMatch(settings.values.mode);
     },
     back: () => menu.show(),
-    settings: (onBack) => menu.showSettings(onBack),
-    kits: (onBack) => customize.show(onBack),
-    mode: () => menu.mode,
-    setMode: (mode) => menu.setMode(mode),
+    settings: (onBack) => settings.show('menu', onBack),
   },
   library,
 );
 const input = new InputManager();
-let state = createMatch(menu.mode);
+let state = createMatch(settings.values.mode, rulesOf(settings.values));
 const prev = captureSnapshot(state, createSnapshot());
 applyMyPlayer(state);
 
-/** KICK OFF: a fresh match in the chosen mode ('5v5', or 'solo': one player and a ball). */
+/** KICK OFF: a fresh match in the chosen mode ('5v5', '3v3', or 'solo': one player and a ball). */
 function startMatch(mode: GameMode): void {
-  state = createMatch(mode);
+  state = createMatch(mode, rulesOf(settings.values));
   applyMyPlayer(state);
   captureSnapshot(state, prev);
   cam.cut();
@@ -207,7 +221,11 @@ const pause = new PauseMenu({
     pause.hide();
     menu.show();
   },
-  canOpen: () => !menu.isOpen && !customize.isOpen && !quickGame.isOpen,
+  settings: () => {
+    pause.hide();
+    settings.show('game', () => pause.show());
+  },
+  canOpen: () => !menu.isOpen && !customize.isOpen && !quickGame.isOpen && !settings.isOpen,
 });
 
 function resume(): void {
@@ -221,6 +239,20 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause.show();
 });
 
+// ---------------------------------------------------------------- admin (?admin, or npm run dev)
+const admin = new AdminPanel({
+  state: () => state,
+  start: (mode) => {
+    for (const screen of [menu, quickGame, settings, customize, pause]) screen.hide();
+    startMatch(mode);
+  },
+  kickoff: () => {
+    resetKickoff(state);
+    captureSnapshot(state, prev);
+    cam.cut();
+  },
+});
+
 let accumulator = 0;
 let actionWasDown = false;
 let lastTime = performance.now();
@@ -230,10 +262,11 @@ function frame(now: number): void {
   lastTime = now;
   accumulator += frameDt;
 
+  settings.pollGamepad();
   menu.pollGamepad();
   quickGame.pollGamepad();
   pause.pollGamepad();
-  if (pause.isOpen || menu.isOpen || customize.isOpen || quickGame.isOpen) {
+  if (pause.isOpen || menu.isOpen || customize.isOpen || quickGame.isOpen || settings.isOpen) {
     // Frozen: show the latest state, no catch-up when play resumes.
     accumulator = 0;
     captureSnapshot(state, prev);
@@ -251,6 +284,7 @@ function frame(now: number): void {
     if (state.phase === 'fulltime' && actionDown && !actionWasDown) restartMatch(state);
     actionWasDown = actionDown;
     stepMatch(state, cmd, SIM_DT);
+    admin.afterStep(state);
     for (const e of state.events) onEvent(e);
     accumulator -= SIM_DT;
     steps++;

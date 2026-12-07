@@ -10,6 +10,8 @@ import {
   isDown,
   isHolding,
   isSliding,
+  isTackling,
+  passTarget,
   lerp,
   lerpAngle,
   vec3,
@@ -19,9 +21,17 @@ import {
   type Team,
   type Vec3,
 } from '../shared';
-import { backPrintFont, BuiltPlayer, hudName, loadHomeKit, lookFor, type MyPlayer } from './player';
+import {
+  backPrintFont,
+  BuiltPlayer,
+  hudName,
+  loadCrest,
+  loadHomeKit,
+  lookFor,
+  type MyPlayer,
+} from './player';
 import { displayName, modelFor, PlayerModelLibrary, PlayerRig, type CelebrationPose } from './players';
-import { buildSlot, slotName, SOLO_SLOT, type MatchTeam, type TeamSlot } from './teams';
+import { buildSlot, slotName, type MatchTeam, type TeamSlot } from './teams';
 
 const B = CONFIG.ball;
 const P = CONFIG.player;
@@ -173,6 +183,7 @@ class PlayerView {
       diving: isDiveDown(p),
       charging: p.shootHeld,
       holding,
+      tackling: isTackling(p) || p.tackleRecover > 0,
     });
   }
 
@@ -201,6 +212,8 @@ export class MatchView {
   private readonly marker: THREE.Group;
   private readonly chargeRing: THREE.Mesh;
   private readonly chargeMat: THREE.MeshBasicMaterial;
+  /** Under the teammate a pass would go to now (pass assist), while you have the ball. */
+  private readonly passRing: THREE.Mesh;
   private readonly lastBallPos = new THREE.Vector3();
   private readonly tmpAxis = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
@@ -236,6 +249,15 @@ export class MatchView {
     this.chargeRing.position.y = 0.02;
     this.marker.add(this.chargeRing);
     scene.add(this.marker);
+
+    this.passRing = new THREE.Mesh(
+      new THREE.RingGeometry(P.radius + 0.1, P.radius + 0.18, 40),
+      new THREE.MeshBasicMaterial({ color: R.controlMarkerColor, transparent: true, opacity: 0.6 }),
+    );
+    this.passRing.rotation.x = -Math.PI / 2;
+    this.passRing.position.y = 0.02;
+    this.passRing.visible = false;
+    scene.add(this.passRing);
   }
 
   /** Place meshes between the previous and current sim states. */
@@ -268,6 +290,19 @@ export class MatchView {
     this.chargeRing.visible = human.shootHeld;
     this.chargeRing.scale.setScalar(0.6 + 0.4 * charge);
     this.chargeMat.color.copy(this.chargeLow).lerp(this.chargeHigh, charge);
+
+    // Who a pass would go to: the way you face (the arrows turn you) picks the teammate.
+    const onBall = curr.ballOwner === human.id || humanTakingSetPiece(curr);
+    const target = onBall
+      ? passTarget(human, curr.ball, Math.cos(human.facing), Math.sin(human.facing), curr.players)
+      : null;
+    this.passRing.visible = target !== null && curr.setPiece?.kind !== 'penalty'; // penalties are shots only
+    if (target)
+      this.passRing.position.set(
+        this.players[target.id].root.position.x,
+        0.02,
+        this.players[target.id].root.position.z,
+      );
   }
 
   /** Animation cues from sim events (kicks). */
@@ -279,7 +314,7 @@ export class MatchView {
   /** Display name of a player's model (for the HUD), once loaded. */
   playerName(state: MatchState, p: PlayerState): Promise<string> | null {
     if (this.myPlayer?.id === p.id) return Promise.resolve(hudName(this.myPlayer.settings));
-    const slot = this.slotOf(state, p);
+    const slot = this.slotOf(p);
     if (slot) return slotName(slot, this.library);
     const id = modelFor(state.mode, p);
     return id ? this.library.load(id).then((m) => displayName(m.info)) : null;
@@ -292,12 +327,10 @@ export class MatchView {
   }
 
   /** A player's place in their picked team (null when the CONFIG packs are in use). */
-  private slotOf(state: MatchState, p: PlayerState): TeamSlot | null {
+  private slotOf(p: PlayerState): TeamSlot | null {
     const team = this.teams?.[p.team];
     if (!team) return null;
-    const index =
-      state.mode === 'solo' ? SOLO_SLOT : p.team === 'home' ? p.id : p.id - CONFIG.formation.length;
-    return team.slots[index] ?? null;
+    return team.slots[p.slot] ?? null;
   }
 
   /** Put My Player in this player's place (null: nobody). Rebuilds the squad's meshes. */
@@ -314,14 +347,18 @@ export class MatchView {
   private sourceFor(state: MatchState, p: PlayerState): ModelSource | null {
     const mine = this.myPlayer?.id === p.id ? this.myPlayer.settings : null;
     if (mine) {
-      const homeKit = this.teams?.home.kit;
+      const home = this.teams?.home;
       return () =>
-        Promise.all([homeKit ?? loadHomeKit(CONFIG.teams.home.models[0]), backPrintFont()]).then(([kit]) => {
-          const built = new BuiltPlayer(lookFor(mine, kit, p.role === 'keeper', p.number));
+        Promise.all([
+          home?.kit ?? loadHomeKit(CONFIG.teams.home.models[0]),
+          home ? loadCrest(home.logo) : null,
+          backPrintFont(),
+        ]).then(([kit, crest]) => {
+          const built = new BuiltPlayer(lookFor(mine, kit, p.role === 'keeper', p.number, crest));
           return { object: built.root, dispose: () => built.dispose() };
         });
     }
-    const slot = this.slotOf(state, p);
+    const slot = this.slotOf(p);
     if (slot) return () => buildSlot(this.teams![p.team], slot, p.role === 'keeper', this.library);
     const id = modelFor(state.mode, p);
     if (!id) return null;

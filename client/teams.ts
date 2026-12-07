@@ -4,9 +4,11 @@ import {
   awayKitFromTeamFile,
   backPrintFont,
   BuiltPlayer,
+  loadCrest,
   kitFromTeamFile,
   loadTeam,
   loadTeamIds,
+  logoUrl,
   lookForSquad,
   mix,
   plainUpper,
@@ -14,6 +16,7 @@ import {
   type SquadPlayer,
   type TeamFile,
 } from './player';
+import { logoDataUrl } from './player/logo';
 import { displayName, type PlayerModelLibrary } from './players';
 
 /**
@@ -36,6 +39,10 @@ export interface MatchTeam {
   short: string;
   /** HUD colour (the stripe under the team name). */
   color: string;
+  /** Background behind the team's logo in QUICK GAME (the third team colour). */
+  panel: string;
+  /** Logo image URL (a drawn one for teams without a logo file). */
+  logo: string;
   kit: Kit;
   /** Worn away from home when the shirts clash (see kitsFor). */
   awayKit?: Kit;
@@ -59,12 +66,23 @@ interface PackKitFile extends TeamFile {
 async function packTeam(team: Team): Promise<MatchTeam> {
   const cfg = CONFIG.teams[team];
   const file = (await (await fetch(`${PACK_BASE}${cfg.models[0]}/kit.json`)).json()) as PackKitFile;
+  const kit = kitFromTeamFile(file);
+  const name = plainUpper(file.team);
   return {
-    id: plainUpper(file.team).toLowerCase().replace(/\s+/g, '-'),
-    name: plainUpper(file.team),
+    id: name.toLowerCase().replace(/\s+/g, '-'),
+    name,
     short: cfg.abbr,
     color: cfg.color,
-    kit: kitFromTeamFile(file),
+    panel: mix(kit.c1, '#0a0c11', 0.35),
+    logo: logoDataUrl({
+      name,
+      short: cfg.abbr,
+      color: kit.c1,
+      color2: kit.c2,
+      shape: 'shield',
+      symbol: 'initials',
+    }),
+    kit,
     nameOnBack: file.kit.nameOnBack ?? false,
     slots: cfg.models.map((pack, i) => ({ pack, number: cfg.numbers[i] })),
   };
@@ -82,8 +100,10 @@ async function fileTeam(id: string): Promise<MatchTeam> {
     name: plainUpper(data.name),
     short: data.short,
     color: data.color ?? data.kit.main,
+    panel: data.color3 ?? mix(data.kit.main, '#0a0c11', 0.35),
+    logo: logoUrl(data),
     kit: kitFromTeamFile(data),
-    awayKit: awayKitFromTeamFile(data) ?? undefined,
+    awayKit: awayKitFromTeamFile(data),
     nameOnBack: data.kit.nameOnBack,
     slots: data.squad.map((squad) => ({ squad, number: squad.num })),
   };
@@ -118,6 +138,14 @@ function colorDistance(a: string, b: string): number {
 /** Below this the two shirts are hard to tell apart. */
 const CLASH = 60;
 
+/** Which kit each side wears (KITS in QUICK GAME). */
+export type KitChoice = Record<Team, 'home' | 'away'>;
+
+/** A team in the kit chosen for it (its home kit if it has no away kit). */
+export function inKit(team: MatchTeam, kit: 'home' | 'away'): MatchTeam {
+  return kit === 'away' && team.awayKit ? { ...team, kit: team.awayKit } : team;
+}
+
 /**
  * The teams as they take the field: the away team switches to its away kit when its shirt is
  * too close to the home shirt (and the away kit is easier to tell apart).
@@ -129,11 +157,6 @@ export function kitsFor(teams: { home: MatchTeam; away: MatchTeam }): { home: Ma
   const now = colorDistance(home.kit.c1, away.kit.c1);
   if (now >= CLASH || colorDistance(home.kit.c1, alt.c1) <= now) return teams;
   return { home, away: { ...away, kit: alt } };
-}
-
-/** The background of a team's panel: its shirt colour, darkened. */
-export function panelColor(team: MatchTeam): string {
-  return mix(team.kit.c1, '#0a0c11', 0.35);
 }
 
 /** HUD name of a squad player, e.g. "A. MOYA". */
@@ -155,12 +178,12 @@ export async function buildSlot(
   library: PlayerModelLibrary,
 ): Promise<{ object: THREE.Object3D; dispose?: () => void }> {
   if (slot.squad) {
-    await backPrintFont();
+    const [crest] = await Promise.all([loadCrest(team.logo), backPrintFont()]);
     const squad: SquadPlayer = {
       ...slot.squad,
       pos: keeper ? 'GK' : slot.squad.pos === 'GK' ? 'FWD' : slot.squad.pos,
     };
-    const built = new BuiltPlayer(lookForSquad(squad, team.kit, team.nameOnBack));
+    const built = new BuiltPlayer(lookForSquad(squad, team.kit, team.nameOnBack, crest));
     return { object: built.root, dispose: () => built.dispose() };
   }
   const model = await library.load(slot.pack!);

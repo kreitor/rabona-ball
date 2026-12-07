@@ -77,10 +77,22 @@ export function kitFromTeamFile(file: TeamFile): Kit {
   return kit;
 }
 
-/** A team file's away kit (null: it has none). Keepers keep the same goalie kit. */
-export function awayKitFromTeamFile(file: TeamFile): Kit | null {
-  if (!file.away) return null;
-  return { ...kitFromTeamFile(file), ...fromColors(file.away) };
+/**
+ * A team's away kit: the one in its file, or by default the home colours swapped (plain shirt in
+ * the second colour; Pitchside starts from the same). Keepers keep the same goalie kit.
+ */
+export function awayKitFromTeamFile(file: TeamFile): Kit {
+  const k = file.kit;
+  const away = file.away ?? {
+    pattern: 'plain',
+    main: k.second,
+    second: k.main,
+    sleeves: 'main',
+    shorts: k.second,
+    socks: k.second,
+    number: k.main,
+  };
+  return { ...kitFromTeamFile(file), ...fromColors(away) };
 }
 
 /** The keeper wears the goalie kit, or a plain shirt in the keeper colour. */
@@ -106,6 +118,8 @@ export interface Look {
   boots: { upper: string; accent: string };
   /** Font for the back print. */
   font: string;
+  /** The team's logo, worn on the left chest (none: a plain shirt). */
+  crest?: CanvasImageSource | null;
 }
 
 /** Strip zones round a lathe body: back, right, front, left, back (with their shading). */
@@ -154,6 +168,7 @@ export function paintAtlas(
     if (part === 'torso') {
       drawPattern(g, rx, ry, rw, rh, K);
       drawBackPrint(g, rx, ry, rw, rh, look);
+      if (look.crest) drawCrest(g, rx, ry, rw, rh, look.crest);
       // V-neck
       g.fillStyle = sk;
       poly(g, rx + 0.375 * rw, ry, 0.25 * rw, rh, [
@@ -217,6 +232,24 @@ function drawPattern(g: CanvasRenderingContext2D, x: number, y: number, w: numbe
       [0.5, 0.63],
       [0.375, 0.5],
     ]);
+}
+
+/**
+ * The team crest on the left chest: about 8 cm across, below the V-neck. The strip wraps a body
+ * about 0.95 m round and 0.55 m tall, so the crest is scaled separately across and down.
+ */
+function drawCrest(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  crest: CanvasImageSource,
+): void {
+  const size = 0.085; // metres
+  const cw = (size / 0.95) * w;
+  const ch = (size / 0.55) * h;
+  g.drawImage(crest, x + 0.575 * w - cw / 2, y + 0.33 * h - ch / 2, cw, ch);
 }
 
 /** Number and name on the back (the strip's seam is at the back, so draw at both ends). */

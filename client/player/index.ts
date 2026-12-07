@@ -39,6 +39,7 @@ export function lookFor(
   kit: Kit,
   keeper = mp.player.pos === 'GK',
   number = mp.player.num,
+  crest: CanvasImageSource | null = null,
 ): Look {
   const boots = BOOTS[mp.style.boots] ?? BOOTS[0];
   return {
@@ -48,6 +49,7 @@ export function lookFor(
     backName: shirtName(mp),
     boots: { upper: boots.upper, accent: boots.accent },
     font: FONT_FAMILY,
+    crest,
   };
 }
 
@@ -60,7 +62,12 @@ export function plainUpper(text: string): string {
 }
 
 /** The look of a squad player from a team file (keepers get the keeper kit). */
-export function lookForSquad(p: SquadPlayer, kit: Kit, nameOnBack = true): Look {
+export function lookForSquad(
+  p: SquadPlayer,
+  kit: Kit,
+  nameOnBack = true,
+  crest: CanvasImageSource | null = null,
+): Look {
   const boots = BOOTS[p.boots] ?? BOOTS[0];
   return {
     face: p.face,
@@ -69,7 +76,25 @@ export function lookForSquad(p: SquadPlayer, kit: Kit, nameOnBack = true): Look 
     backName: nameOnBack ? plainUpper(p.shirtName.trim() || p.last.trim()) : '',
     boots: { upper: boots.upper, accent: boots.accent },
     font: FONT_FAMILY,
+    crest,
   };
+}
+
+const crests = new Map<string, Promise<HTMLImageElement | null>>();
+
+/** A team logo, loaded for painting onto shirts (null if it can't be loaded). Cached by URL. */
+export function loadCrest(url: string): Promise<HTMLImageElement | null> {
+  let crest = crests.get(url);
+  if (!crest) {
+    const img = new Image();
+    img.src = url;
+    crest = img.decode().then(
+      () => img,
+      () => null,
+    );
+    crests.set(url, crest);
+  }
+  return crest;
 }
 
 /** A player built at runtime from settings (no .glb): body, joints and painted texture. */

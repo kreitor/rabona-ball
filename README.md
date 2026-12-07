@@ -20,7 +20,7 @@ npm run build      # production bundle in dist/
 | ------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Arrows / left stick                        | Move                                                      | Move                                                                           |
 | E                                          | Sprint                                                    | Sprint                                                                         |
-| X                                          | Pass                                                      | Follow the ball carrier                                                        |
+| X                                          | Pass (to the teammate the arrows point at)                | Follow the ball carrier; tap twice quickly: standing tackle toward the arrows  |
 | D                                          | High pass                                                 | Sliding tackle                                                                 |
 | A (hold)                                   | Shoot (power bar charges)                                 | —                                                                              |
 | W (hold)                                   | —                                                         | Keeper rushes the ball; goes back to goal on release or when your team wins it |
@@ -31,9 +31,14 @@ npm run build      # production bundle in dist/
 
 Gamepad buttons are mapped in `CONFIG.input.gamepad`. The ball is gently "magnetised" to the
 player controlling it: you gain control by picking up a nearby slow ball, intercepting a pass or
-shot, or winning a sliding tackle. A controlled ball can only be won back with a tackle.
+shot, or winning a tackle. A controlled ball can only be won back with a tackle: a **sliding
+tackle** (D), or a **standing tackle** (X twice within 0.3 s), a short lunge with a slight crouch
+toward the arrows that pokes the ball away and takes it (never a foul; `CONFIG.tackle`).
 
-Passes and high passes go exactly where the arrows point (straight ahead with no arrows). Shots
+Passes are "magnetised" to teammates too: a pass or high pass goes to the teammate nearest the
+direction of the arrows (or the way you face), within 40° either side, played ahead of them if
+they're running, and struck just hard enough to reach them at an easy pace to control; with nobody to pass to, it's a soft pass that rolls about 9 m (`CONFIG.kick.assist`). A white ring
+under a teammate shows who it would go to. With nobody that way, it goes along the arrows. Shots
 always go at the goal you attack: the arrows choose the spot (pointing at the goal follows that
 line; up/down picks that side), and a full-power shot can stray just wide of a post. Power
 also sets the height: a light shot is a low drive, a full-power one arrives near the top of the
@@ -64,12 +69,14 @@ A foul that knocks a player down or earns a card stops play (light contact plays
 1. **Foul**, play freezes; **1 s** later the **whistle**. The ball goes on the spot: a **penalty**
    (painted spot) for a foul inside the defending team's area, otherwise a **free kick** where it
    happened.
-2. **At least 5 s** while the teams take up position: both keep their shape shifted toward the
-   ball (the fouled team a little upfield, the other goal-side, keepers in goal), opponents 4 m
-   back; at a penalty everyone but the taker and the keeper leaves the area.
-3. **Restart whistle**: the taker has **12 s** to pass or shoot (a penalty can only be shot); out
-   of time, it is kicked anyway. The power bar shows the time left. The clock is stopped
-   throughout.
+2. The teams take up position: both keep their shape shifted toward the ball (the fouled team a
+   little upfield, the other goal-side, keepers in goal), opponents back from the ball; at a
+   penalty everyone but the taker and the keeper leaves the area. As soon as everyone is in
+   place (5 s at most) comes a **short restart whistle**, with no further wait.
+3. The taker has **12 s** to pass or shoot (a penalty can only be shot); out of time, it is
+   kicked anyway. The power bar shows the time left. Until the kick the defending side may move,
+   but no closer to the ball than **3 × the magnet's reach** (about 2.4 m; `opponentMagnets`).
+   The clock is stopped throughout.
 
 When it's your team's set piece you take it, in the **shooter's view** (behind the ball, looking at
 the goal): the arrows are relative to that view (up is toward goal). The AI's set pieces stay in the
@@ -83,18 +90,44 @@ wait `CONFIG.ai.slideCooldown` seconds between slides.
 Inside their own penalty area keepers catch the ball in their hands (shots too hard to hold are
 parried). You take over your keeper while they hold it: **X** throws it to a teammate, **D** kicks
 it long. After 6 seconds it is kicked long automatically; the power bar shows the time left.
+While a keeper has the ball in hand, opponents must leave that penalty area (anyone inside is
+moved out to the nearest edge) and can't come back in until it's released.
 
 ## Main menu and modes
 
 The game opens on the main menu (arrows / D-pad, Enter / X / gamepad A; Esc / B goes back).
-**QUICK GAME** opens team selection: pick your team (left) and the opponent (right) with the
-arrows. With the keyboard, left/right change the highlighted team and Enter moves on to the
-opponent, then NEXT. The next screen shows the two teams with **KICK OFF**, **MODE**,
-**SETTINGS**, **KITS** (the Customize screen) and **BACK**. The last pick is remembered.
-**SETTINGS** (also on the main menu) picks the mode: **5v5** (keeper + 4 outfield a side,
-everyone you aren't controlling run by a simple AI; your control follows the ball to the nearest
-home outfielder) or **Solo** (one player and a ball, for practice). ONLINE is not available yet.
-**QUIT TO MAIN MENU** on the pause screen comes back here.
+**QUICK GAME** opens team selection: each team's logo on its third colour; pick your team (left)
+and the opponent (right) with the arrows. With the keyboard, left/right change the highlighted team
+and Enter moves on to the opponent, then NEXT. The next screen shows a player of each team in front
+of its logo, with **KICK OFF**, **SETTINGS**, **KITS** and **BACK**. The last pick is remembered.
+
+**KITS** shows both players full length with **HOME** / **AWAY** under each (left/right change
+it, up/down pick the side); **APPLY** keeps the choice. Until you choose, the away team switches to
+its away kit when the two shirts look alike. Teams made in Pitchside wear their logo on the left
+chest (the two Kit Room pack teams have baked textures, so no badge).
+
+**SETTINGS** (main menu, QUICK GAME, and the pause screen) has four switches, kept in localStorage
+(`rabona-ball:settings`):
+
+- **GAME MODE:** **5v5** (keeper + 4 outfield a side) or **3v3** (keeper, defender and forward),
+  everyone you aren't controlling run by a simple AI; your control follows the ball to the nearest
+  home outfielder. From the pause screen it applies from the next kick-off.
+- **FOULS:** off, slide tackles into players play on (no free kicks or penalties).
+- **CARDS:** off, fouls are still given but nobody is booked or sent off.
+- **SOUND FX:** the whistle.
+
+ONLINE is not available yet. **QUIT TO MAIN MENU** on the pause screen comes back here.
+
+## Admin mode
+
+Add `?admin` to the address (it's always on under `npm run dev`) and press the backquote key (`)
+to show the admin panel:
+
+- **Free roam:** start a match straight away (Solo: one player and a ball; 3v3; 5v5) with the
+  clock stopped.
+- **Set pieces:** a penalty or a free kick (edge of the box, 10 m left or right, long range, or
+  where the ball is) for the home or away team. From Solo it switches to a 5v5 free roam first.
+- **Match:** stop or run the clock, reset to kick-off, put the ball at your player's feet.
 
 ## My Player
 
@@ -108,7 +141,7 @@ localStorage (`rabona-ball:my-player`, versioned JSON; `face` has the same field
 `player.json`).
 
 A saved My Player joins your team in every match: they take the formation slot for their position
-(the only player in Solo), wear their number (a teammate with the same number swaps), and the HUD
+(the only player in Solo, in admin free roam), wear their number (a teammate with the same number swaps), and the HUD
 shows their name. They are built at runtime from the settings by `client/player/`, a TypeScript
 port of Kit Room's sculpted body, face options and texture painter (`tools/kit-room.html`), with
 the same joint names, so the usual animation works. Everyone else keeps their Kit Room pack.
@@ -158,9 +191,9 @@ The team editor:
 - **Identity:** the three team colours (the first is the HUD colour), the logo shape and symbol.
   The standard teams use the logos from the Figma team sheets (shape "Custom"), which Pitchside
   never redraws. Pick a shape to switch to a drawn logo, which updates live and is written on save.
-- **Kit:** the home, away and goalie kits: pattern, sleeves and the shirt, second, shorts, socks
-  and number colours (and names on the back). The away team wears its away kit when its home shirt
-  looks too much like the home team's; keepers wear the goalie kit.
+- **Kit:** HOME / AWAY / GOALIE tabs, one kit at a time: pattern, sleeves and the shirt, second,
+  shorts, socks and number colours (and names on the back). A team without a saved away kit gets
+  the home colours swapped. Keepers wear the goalie kit.
 - **Squad:** the order (the first five play: keeper, defender, defender, midfielder, forward; the
   rest are reserves), removing players and adding new ones. Click a player to open them in the
   player editor.
@@ -192,7 +225,9 @@ Real Altozano are Kit Room `.glb` packs, so they are made in Kit Room rather tha
   - `input.ts`: keyboard + Gamepad API (standard mapping)
   - `hud.ts`: HUD overlay implemented from the Figma "GAME" frame and power bar states
   - `customize.ts`: the Customization / My Player screen and its 3D preview
-  - `quick-game.ts`: QUICK GAME team selection and the teams-selected screen
+  - `quick-game.ts`: QUICK GAME team selection, the teams-selected screen and KITS
+  - `settings.ts`: SETTINGS (game mode, fouls, cards, sound)
+  - `admin.ts`: the admin panel (`?admin`): free roam and set pieces
   - `teams.ts`: every pickable team (the .glb pack teams and the team.json teams)
   - `pitchside.ts`: Pitchside, the teams and players tool (`tools/pitchside.html`, dev server only)
   - `player/`: My Player built at runtime (Kit Room's body, face builder and texture painter, ported)

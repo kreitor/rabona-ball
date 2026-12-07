@@ -9,7 +9,7 @@ export {
   restartMatch,
   stepMatch,
 } from './sim';
-export { chargeRatio, isDown, isSliding, playContext } from './player';
+export { chargeRatio, isDown, isSliding, isTackling, passTarget, playContext } from './player';
 export { isGrounded } from './ball';
 export { holdRemaining, inOwnPenaltyArea, isDiveDown, isDiving, isHolding } from './keeper';
-export { humanTakingSetPiece, setPieceTimeLeft } from './setpiece';
+export { humanTakingSetPiece, setPieceTimeLeft, startSetPiece } from './setpiece';

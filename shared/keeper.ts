@@ -198,7 +198,7 @@ export function pinBall(state: MatchState, p: PlayerState): void {
  * A keeper with the ball in their hands can't be challenged: opponents are kept outside
  * holdClearance (they can't start a slide either; see stepMatch).
  */
-export function keepOpponentsAway(state: MatchState, keeper: PlayerState): void {
+export function keepOpponentsAway(state: MatchState, keeper: PlayerState, dt: number): void {
   for (const q of state.players) {
     if (q.team === keeper.team || q.sentOff) continue;
     const dx = q.pos.x - keeper.pos.x;
@@ -214,6 +214,38 @@ export function keepOpponentsAway(state: MatchState, keeper: PlayerState): void 
       q.vel.x -= into * nx;
       q.vel.z -= into * nz;
     }
+  }
+  // Last, so nothing pushes them back in: out of the area.
+  for (const q of state.players) {
+    if (q.team !== keeper.team && !q.sentOff) leaveArea(q, keeper.team, dt);
+  }
+}
+
+/** Faster than anyone can run: a player can't hold their ground in the area, or step back in. */
+const LEAVE_SPEED = CONFIG.player.maxSpeed * CONFIG.player.sprintMultiplier * 1.1;
+
+/**
+ * While a keeper holds the ball, opponents leave the keeper's penalty area: anyone inside is
+ * moved toward the nearest edge (faster than they can run back in), and nobody may enter.
+ */
+function leaveArea(q: PlayerState, keeperTeam: Team, dt: number): void {
+  const goalX = keeperTeam === 'home' ? -HALF_L : HALF_L;
+  const inward = keeperTeam === 'home' ? -1 : 1; // toward that goal
+  const depth = F.penaltyArea.depth + CONFIG.player.radius; // the whole body out
+  const halfW = F.penaltyArea.width / 2 + CONFIG.player.radius;
+  const along = (q.pos.x - goalX) * -inward; // metres out from the goal line
+  if (along >= depth || Math.abs(q.pos.z) >= halfW) return;
+  // Nearest way out: the front edge, or the side the player is on.
+  const toFront = depth - along;
+  const toSide = halfW - Math.abs(q.pos.z);
+  const step = LEAVE_SPEED * dt;
+  if (toFront <= toSide) {
+    q.pos.x -= inward * Math.min(step, toFront);
+    if (q.vel.x * inward > 0) q.vel.x = 0;
+  } else {
+    const side = q.pos.z >= 0 ? 1 : -1;
+    q.pos.z += side * Math.min(step, toSide);
+    if (q.vel.z * side < 0) q.vel.z = 0;
   }
 }
 

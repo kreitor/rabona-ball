@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CONFIG, type PlayerState } from '../shared';
+import { CONFIG, type PlayerState, type GameMode } from '../shared';
 
 const A = CONFIG.render.anim;
 const P = CONFIG.player;
@@ -170,6 +170,8 @@ export interface PoseInput {
   diving: boolean;
   charging: boolean;
   holding: boolean;
+  /** Standing tackle (X twice): a slight crouch forward, poking a foot at the ball. */
+  tackling?: boolean;
 }
 
 /** Goal celebrations (My Player): procedural poses on the joints. */
@@ -273,6 +275,18 @@ export class PlayerRig {
       target.LeftArm = 0.6;
       target.RightArm = 0.6;
     }
+    if (input.tackling) {
+      // Low and forward: lead (right) foot poked out at the ball, back knee bent, arms out.
+      target.Spine = 0.35;
+      target.RightUpLeg = -0.75;
+      target.RightLeg = 0.15;
+      target.LeftUpLeg = 0.35;
+      target.LeftLeg = 0.95;
+      target.RightArm = 0.45;
+      target.LeftArm = -0.5;
+      target.RightForeArm = -0.5;
+      target.LeftForeArm = -0.5;
+    }
     if (input.falling) {
       // Going down: arms thrown out to break the fall, knees buckled.
       target.RightArm = -1.6;
@@ -310,6 +324,7 @@ export class PlayerRig {
     const side: Partial<Record<Joint, number>> = {};
     const hips = { y: 0, z: 0 };
     if (this.celebration) this.poseCelebration(input.dt, target, side, hips);
+    if (input.tackling) hips.y = -0.12; // the crouch
 
     const k = 1 - Math.exp(-A.blend * input.dt);
     const kickBlend = this.kickTimer > 0 ? 1 : k; // a kick is too fast to smooth
@@ -410,9 +425,8 @@ export class PlayerRig {
 }
 
 /** Which model folder (if any) this player uses. */
-export function modelFor(mode: 'solo' | '5v5', p: PlayerState): string | null {
+export function modelFor(mode: GameMode, p: PlayerState): string | null {
   const team = CONFIG.teams[p.team];
   if (mode === 'solo') return team.player.model;
-  const slot = p.team === 'home' ? p.id : p.id - CONFIG.formation.length;
-  return team.models[slot] ?? null;
+  return team.models[p.slot] ?? null;
 }

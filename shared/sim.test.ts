@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { stepBall } from './ball';
+import { rollSpeedFor } from './player';
 import { CONFIG, SIM_DT } from './config';
 import { detectFouls } from './foul';
 import { inOwnPenaltyArea } from './keeper';
-import { humanTakingSetPiece } from './setpiece';
+import { FREE_KICK_DISTANCE, humanTakingSetPiece } from './setpiece';
 import {
   createMatch,
   humanPlayer,
@@ -95,7 +96,9 @@ describe('controls: attacking', () => {
     const s = setup(-2);
     const events = run(s, press({ primary: true }), SIM_DT);
     expect(events).toContainEqual({ type: 'kick', player: 0, kind: 'pass', power: 0 });
-    expect(s.ball.vel.x).toBeGreaterThan(CONFIG.kick.pass.speed * 0.9);
+    // Nobody to pass to: struck to roll about freeDistance.
+    const P = CONFIG.kick.pass;
+    expect(s.ball.vel.x).toBeCloseTo(rollSpeedFor(P.freeDistance, P.freeSpeed), 1);
     expect(s.ball.vel.y).toBe(0);
     expect(s.possession).toBe('home');
   });
@@ -295,7 +298,7 @@ describe('5v5 sandbox', () => {
   });
 
   it('W sends the keeper at the ball only while held, then the keeper goes back to goal', () => {
-    const s = createMatch('5v5');
+    const s = createMatch('5v5', { fouls: false }); // no AI foul stopping play mid-test
     s.possession = 'away';
     const keeper = s.players.find((p) => p.team === 'home' && p.role === 'keeper')!;
     const spotX = keeper.pos.x;
@@ -307,7 +310,7 @@ describe('5v5 sandbox', () => {
 
     run(s, NO_INPUT, SIM_DT); // key released
     expect(keeper.keeperRushing).toBe(false);
-    run(s, NO_INPUT, 1.5); // (later it may come out again to claim an attacker's ball near goal)
+    run(s, NO_INPUT, 2.0); // (later it may come out again to claim an attacker's ball near goal)
     expect(Math.abs(keeper.pos.x - spotX)).toBeLessThan(0.6);
   });
 
@@ -699,7 +702,7 @@ describe('match', () => {
   });
 
   it('runs the clock down to full time, pausing during goal celebrations', () => {
-    const s = setup(10);
+    const s = setup(12); // close enough for a soft pass to roll in within the last second
     s.clock = 1;
     run(s, press({ primary: true }), SIM_DT);
     run(s, NO_INPUT, 1.5); // goal goes in before the clock expires...
@@ -780,6 +783,31 @@ describe('fouls', () => {
     detectFouls(calm.s, calm.s.events);
     expect(fouls(calm.s.events)[0]).toMatchObject({ fell: false, card: null });
     expect(calm.victim.fallTimer).toBe(0);
+  });
+
+  it('cards off (SETTINGS): the foul still counts, but nobody is booked or sent off', () => {
+    const { s, slider } = scene({ victimFacing: 0, ball: [3, 6], closing: 9, intent: false });
+    s.rules.cards = false;
+    detectFouls(s, s.events);
+    expect(fouls(s.events)[0]).toMatchObject({ fell: true, card: null });
+    expect(slider.sentOff).toBe(false);
+    expect(s.stats.home).toMatchObject({ fouls: 1, yellowCards: 0, redCards: 0 });
+  });
+
+  it('fouls off (SETTINGS): a slide into a player is not a foul and play goes on', () => {
+    const s = createMatch('5v5', { fouls: false });
+    const slider = s.players[4];
+    const victim = s.players[8];
+    victim.pos.x = 2;
+    victim.pos.z = 6;
+    slider.pos.x = victim.pos.x - touch;
+    slider.pos.z = 6;
+    slider.slideTimer = 0.2;
+    slider.slideDirX = 1;
+    slider.vel.x = 9;
+    stepMatch(s, NO_INPUT, 1 / CONFIG.sim.hz);
+    expect(fouls(s.events)).toHaveLength(0);
+    expect(s.phase).toBe('play');
   });
 
   it('the same speed from behind is more severe than from the front', () => {
@@ -912,17 +940,27 @@ describe('set pieces after a foul', () => {
     return out;
   }
 
-  it('foul, 1 s, whistle; at least 5 s to set up; restart whistle; the fouled team plays it', () => {
+  /** Step until the restart whistle (the set piece is ready to be taken). */
+  function untilReady(s: MatchState, input: PlayerInput = NO_INPUT) {
+    const out: { e: MatchEvent; t: number }[] = [];
+    for (let i = 0; i < 1000 && s.setPiece?.stage !== 'ready'; i++) {
+      stepMatch(s, input, SIM_DT);
+      for (const e of s.events) out.push({ e, t: s.time });
+    }
+    return out;
+  }
+
+  it('foul, 1 s, whistle; set up (5 s at most); restart whistle; the fouled team plays it', () => {
     const { s } = knockdown(4, 8, 2, 6); // home #4 fouls away #8 at midfield
     const clock = s.clock;
     const t0 = s.time;
-    const events = timeline(s, NO_INPUT, SP.whistleDelay + SP.setupTime + 0.05);
+    const events = untilReady(s);
     const foulAt = events.find(({ e }) => e.type === 'foul')!.t;
     const stop = whistleAt(events, 'stop')!;
     const restart = whistleAt(events, 'restart')!;
     expect(foulAt - t0).toBeLessThan(SIM_DT * 1.5);
     expect(stop - foulAt).toBeCloseTo(SP.whistleDelay, 1);
-    expect(restart - stop).toBeGreaterThanOrEqual(SP.setupTime - 1e-6);
+    expect(restart - stop).toBeLessThanOrEqual(SP.setupTime + 1e-6);
     expect(events.map(({ e }) => e)).toContainEqual(
       expect.objectContaining({ type: 'setPiece', kind: 'freeKick', team: 'away' }),
     );
@@ -941,21 +979,51 @@ describe('set pieces after a foul', () => {
     const sp = s.setPiece!;
     expect(sp.stage).toBe('setup');
     expect([s.ball.pos.x, s.ball.pos.z]).toEqual([sp.x, sp.z]);
-    run(s, NO_INPUT, SP.setupTime);
+    untilReady(s);
     expect(s.setPiece!.stage).toBe('ready');
     expect([s.ball.pos.x, s.ball.pos.z]).toEqual([sp.x, sp.z]);
     const home = s.players.filter((p) => p.team === 'home' && !p.sentOff);
     for (const q of home) {
-      expect(Math.hypot(q.pos.x - sp.x, q.pos.z - sp.z)).toBeGreaterThanOrEqual(SP.freeKickDistance - 0.1);
+      expect(Math.hypot(q.pos.x - sp.x, q.pos.z - sp.z)).toBeGreaterThanOrEqual(FREE_KICK_DISTANCE - 0.1);
     }
     // Defending, but not everyone back on their goal line.
     const outfield = home.filter((p) => p.role === 'outfield');
     expect(outfield.some((p) => p.pos.x > -8)).toBe(true);
   });
 
+  it('no waiting: the restart whistle goes as soon as everyone is in position', () => {
+    const { s } = knockdown(4, 8, 2, 6);
+    const events = untilReady(s);
+    const stop = whistleAt(events, 'stop')!;
+    const restart = whistleAt(events, 'restart')!;
+    expect(restart - stop).toBeLessThan(SP.setupTime - 0.5);
+  });
+
+  it('before the kick the defending human may move, but not within 3 magnets of the ball', () => {
+    const { s } = knockdown(4, 8, 2, 6); // home #4 fouls away #8: away takes it, you defend
+    untilReady(s);
+    const sp = s.setPiece!;
+    const me = humanPlayer(s);
+    expect(me.team).toBe('home');
+    const toBall = () => Math.hypot(sp.x - me.pos.x, sp.z - me.pos.z);
+    const before = toBall();
+    // Walk straight at the ball for a second (the AI taker looks up for 1.5 s first).
+    for (let i = 0; i < Math.round(1 / SIM_DT); i++) {
+      const d = toBall();
+      stepMatch(s, press({ moveX: (sp.x - me.pos.x) / d, moveZ: (sp.z - me.pos.z) / d }), SIM_DT);
+    }
+    expect(s.setPiece?.stage).toBe('ready');
+    expect(toBall()).toBeLessThan(before);
+    expect(toBall()).toBeGreaterThanOrEqual(FREE_KICK_DISTANCE - 1e-6);
+    expect(FREE_KICK_DISTANCE).toBeCloseTo(
+      3 * (CONFIG.player.radius + CONFIG.control.pickupReach + CONFIG.ball.radius),
+      6,
+    );
+  });
+
   it('a foul inside the area is a penalty: spot, keeper on the line, everyone else out of the box', () => {
     const { s } = knockdown(4, 8, -12.5, 1); // home #4 fouls away #8 in the home area
-    run(s, NO_INPUT, SP.whistleDelay + SP.setupTime + 0.05);
+    untilReady(s);
     const sp = s.setPiece!;
     expect(sp).toMatchObject({ kind: 'penalty', team: 'away', stage: 'ready' });
     expect(sp.x).toBeCloseTo(-(CONFIG.field.length / 2 - CONFIG.field.penaltySpot), 6);
@@ -969,7 +1037,7 @@ describe('set pieces after a foul', () => {
 
   it('our set piece: you take it, the arrows aim, and you have 12 s before it is kicked anyway', () => {
     const { s } = knockdown(9, 3, 0, -5); // away #9 fouls home #3
-    run(s, NO_INPUT, SP.whistleDelay + SP.setupTime + 0.05);
+    untilReady(s);
     const sp = s.setPiece!;
     expect(sp.team).toBe('home');
     expect(s.controlled).toBe(sp.taker);
@@ -980,8 +1048,13 @@ describe('set pieces after a foul', () => {
     expect(taker.pos).toEqual(at);
     expect([s.ball.pos.x, s.ball.pos.z]).toEqual([sp.x, sp.z]);
     expect(s.phase).toBe('setPiece');
-    const events = run(s, NO_INPUT, SP.takeTime);
-    expect(events).toContainEqual(expect.objectContaining({ type: 'kick', player: taker.id }));
+    // Out of time it is kicked anyway (checked at the kick: play may stop again later for a foul).
+    let kicked = false;
+    for (let i = 0; i < Math.round(SP.takeTime / SIM_DT) && !kicked; i++) {
+      stepMatch(s, NO_INPUT, SIM_DT);
+      kicked = s.events.some((e) => e.type === 'kick' && e.player === taker.id);
+    }
+    expect(kicked).toBe(true);
     expect(s.phase).toBe('play');
     expect(humanTakingSetPiece(s)).toBe(false);
   });
@@ -1106,5 +1179,152 @@ describe('AI tackle balance', () => {
       }
     }
     expect(slides).toBeGreaterThan(0);
+  });
+});
+
+describe('3v3', () => {
+  it('a keeper, a defender and a forward a side, from squad slots 0, 1 and 4', () => {
+    const s = createMatch('3v3');
+    expect(s.players).toHaveLength(6);
+    for (const team of ['home', 'away'] as const) {
+      const squad = s.players.filter((p) => p.team === team);
+      expect(squad.map((p) => p.slot)).toEqual([0, 1, 4]);
+      expect(squad.map((p) => p.role)).toEqual(['keeper', 'outfield', 'outfield']);
+      expect(squad.map((p) => p.number)).toEqual([0, 1, 4].map((i) => CONFIG.teams[team].numbers[i]));
+    }
+    // The home forward takes the kickoff.
+    expect(s.players[s.controlled]).toMatchObject({ team: 'home', slot: 4 });
+  });
+
+  it('plays a deterministic match with the AI on both sides', () => {
+    const run = () => {
+      const s = createMatch('3v3');
+      for (let i = 0; i < 60 * 20; i++) stepMatch(s, NO_INPUT, 1 / CONFIG.sim.hz);
+      return JSON.stringify([s.ball.pos, s.score, s.players.map((p) => p.pos)]);
+    };
+    expect(run()).toBe(run());
+  });
+});
+
+describe('standing tackle (X twice)', () => {
+  /** Away #8 on the ball at (2, 6) facing home's goal; you (home #4) 1.1 m in front of the ball. */
+  function scene() {
+    const s = createMatch('5v5', { fouls: false });
+    const carrier = s.players[8];
+    const me = s.players[4];
+    s.controlled = me.id;
+    carrier.pos.x = 2;
+    carrier.pos.z = 6;
+    carrier.facing = Math.PI;
+    s.ball.pos.x = 1.4;
+    s.ball.pos.z = 6;
+    s.ballOwner = carrier.id;
+    s.possession = 'away';
+    me.pos.x = 0.3;
+    me.pos.z = 6;
+    me.facing = 0;
+    return { s, me };
+  }
+  const tap = (s: MatchState, gap: number) => {
+    run(s, press({ primary: true }), SIM_DT);
+    run(s, NO_INPUT, gap);
+  };
+
+  it('two quick presses lunge at the ball and win it', () => {
+    const { s, me } = scene();
+    tap(s, 0.1);
+    const events = run(s, press({ primary: true, moveX: 1 }), SIM_DT);
+    expect(me.tackleTimer).toBeGreaterThan(0);
+    events.push(...run(s, NO_INPUT, 0.4));
+    expect(events).toContainEqual({ type: 'tackle', team: 'home' });
+    expect(s.ballOwner).toBe(me.id);
+  });
+
+  it('presses too far apart are just the follow button', () => {
+    const { s, me } = scene();
+    tap(s, CONFIG.tackle.tapWindow + 0.1);
+    run(s, press({ primary: true }), SIM_DT);
+    expect(me.tackleTimer).toBe(0);
+  });
+});
+
+describe('pass assist', () => {
+  it('a pass goes to the teammate nearest the arrows, not exactly along them', () => {
+    const s = createMatch('5v5', { fouls: false });
+    const me = humanPlayer(s);
+    const mate = s.players.find((p) => p.team === 'home' && p.role === 'outfield' && p !== me)!;
+    for (const p of s.players) if (p.team === 'away') p.pos.z = -8; // out of the way
+    me.pos.x = 0;
+    me.pos.z = 0;
+    me.facing = 0;
+    me.vel.x = me.vel.z = 0;
+    s.ball.pos.x = CONFIG.player.radius + CONFIG.ball.radius + 0.1;
+    s.ball.pos.z = 0;
+    s.ballOwner = me.id;
+    s.possession = 'home';
+    // The teammate stands still 8 m away, 25° off the arrows (straight ahead, +X).
+    const a = (25 * Math.PI) / 180;
+    mate.pos.x = s.ball.pos.x + Math.cos(a) * 8;
+    mate.pos.z = Math.sin(a) * 8;
+    for (const p of s.players) if (p.team === 'home' && p !== me && p !== mate) p.pos.z = 8;
+    s.players.forEach((p) => {
+      p.vel.x = p.vel.z = 0;
+    });
+    const events = run(s, press({ primary: true, moveX: 1 }), SIM_DT * 3);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'kick', kind: 'pass' }));
+    const angle = Math.atan2(s.ball.vel.z, s.ball.vel.x);
+    expect(Math.abs(angle - a)).toBeLessThan(0.12);
+  });
+});
+
+describe('keeper with the ball in hand', () => {
+  it('opponents leave the penalty area and cannot come back in', () => {
+    const s = createMatch('5v5', { fouls: false });
+    const keeper = s.players.find((p) => p.team === 'away' && p.role === 'keeper')!;
+    const me = humanPlayer(s); // home: attacking the away goal (+X)
+    s.keeperHold = { player: keeper.id, time: 0 };
+    s.ballOwner = -1;
+    me.pos.x = CONFIG.field.length / 2 - 2; // inside the away area
+    me.pos.z = 0.5;
+    const inArea = () => inOwnPenaltyArea('away', me.pos);
+    expect(inArea()).toBe(true);
+    run(s, NO_INPUT, 0.6);
+    expect(inArea()).toBe(false);
+    run(s, press({ moveX: 1, sprint: true }), 0.5); // try to run back in (the AI keeper releases at 1.2 s)
+    expect(inArea()).toBe(false);
+  });
+});
+
+describe('pass strength', () => {
+  it('a pass with nobody to pass to is soft: it rolls about 9 m and stops', () => {
+    const s = setup(-5); // solo, standing, ball in front, facing +X
+    const start = s.ball.pos.x;
+    run(s, press({ primary: true }), SIM_DT * 3);
+    run(s, NO_INPUT, 8);
+    const rolled = s.ball.pos.x - start;
+    expect(rolled).toBeGreaterThan(7);
+    expect(rolled).toBeLessThan(11);
+    expect(Math.hypot(s.ball.vel.x, s.ball.vel.z)).toBeLessThan(0.3);
+  });
+
+  it('a pass to a teammate arrives at a controllable pace, however far', () => {
+    for (const d of [5, 10, 18]) {
+      const s = setup(-12);
+      const ball0 = s.ball.pos.x;
+      // Roll a ball struck for d metres and read its speed d metres on.
+      const v0 = rollSpeedFor(d, CONFIG.kick.pass.arriveSpeed);
+      s.ball.vel.x = v0;
+      s.ball.vel.y = 0;
+      s.ballOwner = -1;
+      humanPlayer(s).pos.z = 5; // out of the ball's way
+      let t = 0;
+      while (s.ball.pos.x - ball0 < d && t < 10) {
+        stepMatch(s, NO_INPUT, SIM_DT);
+        t += SIM_DT;
+      }
+      const v = Math.hypot(s.ball.vel.x, s.ball.vel.z);
+      expect(v).toBeGreaterThan(CONFIG.kick.pass.arriveSpeed - 0.6);
+      expect(v).toBeLessThan(CONFIG.control.pickupMaxSpeed);
+    }
   });
 });

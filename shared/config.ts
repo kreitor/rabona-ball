@@ -68,13 +68,14 @@ export const CONFIG = {
   player: {
     radius: 0.35,
     height: 1.8,
-    maxSpeed: 6.5,
-    /** Acceleration toward the desired velocity while there is stick input. */
-    acceleration: 38,
-    /** Deceleration when the stick is released. */
-    deceleration: 28,
-    /** Facing turn speed. */
-    turnRate: 14,
+    /** Running pace (a calmer tempo: was 6.5). */
+    maxSpeed: 5.6,
+    /** Acceleration toward the desired velocity while there is stick input (softer starts: was 38). */
+    acceleration: 30,
+    /** Deceleration when the stick is released (was 28). */
+    deceleration: 24,
+    /** Facing turn speed (was 14). */
+    turnRate: 11,
     /** Stick magnitude needed before the player turns to face the input. */
     turnInputThreshold: 0.15,
     /** Movement speed multiplier while sprinting (E). */
@@ -104,14 +105,34 @@ export const CONFIG = {
     /** Fraction of the player's velocity added to the kicked ball. */
     inheritPlayerVelocity: 0.35,
     pass: {
-      speed: 11,
+      /**
+       * Ground passes are struck just hard enough to roll to their target (rolling resistance and
+       * air drag, as in stepBall): reaching a teammate at arriveSpeed, or, with nobody to pass to,
+       * rolling out at freeSpeed after freeDistance. Never faster than maxSpeed.
+       */
+      arriveSpeed: 3.5,
+      freeDistance: 9,
+      freeSpeed: 1,
+      maxSpeed: 12,
+      /** Typical pass pace (used to estimate how far to lead a running teammate). */
+      speed: 9,
       /** Small upward velocity; keep below ball.groundedVy for a true ground pass. */
       lift: 0,
     },
     /** High pass (lob). */
     lob: {
-      speed: 13,
+      speed: 12.5,
       liftDeg: 38,
+    },
+    /**
+     * Pass assist ("magnet" to teammates): a pass or lob goes to the teammate nearest the direction
+     * of the arrows (or the way the player faces), within coneDeg either side, led onto their run.
+     */
+    assist: {
+      coneDeg: 40,
+      maxDistance: 24,
+      /** Lead the receiver by their velocity times the ball's travel time, up to this long. */
+      maxLead: 0.8,
     },
     shot: {
       /**
@@ -135,6 +156,26 @@ export const CONFIG = {
       heightCurve: 1.6,
       maxLiftDeg: 30,
     },
+  },
+
+  /**
+   * Standing tackle (defending: tap X twice quickly): a short lunge with a slight crouch toward the
+   * arrows. Wins the ball if it comes within reach; never a foul.
+   */
+  tackle: {
+    /** The second X press must come within this long of the first. */
+    tapWindow: 0.3,
+    speed: 4.2,
+    duration: 0.3,
+    /** Deceleration during the lunge (m/s²). */
+    friction: 8,
+    /** Extra reach beyond touching distance. */
+    reach: 0.35,
+    /** Moving slowly for this long after the lunge. */
+    recoverTime: 0.2,
+    cooldown: 0.7,
+    /** The ball pops forward this fast when the tackle connects (the tackler then takes control). */
+    ballSpeed: 2,
   },
 
   slide: {
@@ -193,10 +234,18 @@ export const CONFIG = {
    */
   setPiece: {
     whistleDelay: 1,
+    /**
+     * Teams walk to their positions; the restart whistle goes as soon as everyone is within
+     * inPlace metres of theirs (or after setupTime at the latest).
+     */
     setupTime: 5,
+    inPlace: 0.5,
+    /**
+     * Opponents of the taking team keep this many times the magnet's reach (body radius + pickup
+     * reach + ball radius) from the ball, from the whistle until the kick. Until then they may move.
+     */
+    opponentMagnets: 3,
     takeTime: 12,
-    /** Opponents stand at least this far from the ball at a free kick. */
-    freeKickDistance: 4,
     /** At a penalty everyone but the taker and the keeper is outside the area and this far from the spot. */
     penaltyClearance: 4,
     /** At a free kick, the fouled team's outfielders set up this much further upfield than their shifted slot. */
@@ -337,6 +386,16 @@ export const CONFIG = {
     { x: -9, z: 4 },
     { x: -5, z: 0 },
     { x: -1, z: 0 },
+  ],
+
+  /**
+   * 3v3: a keeper, a defender and a forward. `slot` is the squad slot each one comes from (see
+   * `formation`), so teams, numbers and models stay the same as in 5v5.
+   */
+  formation3v3: [
+    { slot: 0, x: -13.8, z: 0 },
+    { slot: 1, x: -8, z: 0 },
+    { slot: 4, x: -1, z: 0 },
   ],
 
   match: {

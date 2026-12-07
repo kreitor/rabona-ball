@@ -17,6 +17,7 @@ const F = CONFIG.field;
 const P = CONFIG.player;
 const K = CONFIG.kick;
 const S = CONFIG.slide;
+const T = CONFIG.tackle;
 const B = CONFIG.ball;
 
 const KICK_CONE_COS = Math.cos((K.coneDeg / 2) * DEG2RAD);
@@ -26,6 +27,7 @@ export interface PlayerSpec {
   team: Team;
   role: Role;
   number: number;
+  slot: number;
   slotX: number;
   slotZ: number;
 }
@@ -50,6 +52,13 @@ export function createPlayer(spec: PlayerSpec): PlayerState {
     slideDirZ: 0,
     slideHit: false,
     slideIntent: false,
+    tackleTimer: 0,
+    tackleRecover: 0,
+    tackleCooldown: 0,
+    tackleDirX: 1,
+    tackleDirZ: 0,
+    tackleHit: false,
+    sinceTap: 99,
     fallTimer: 0,
     fallDirX: 1,
     fallDirZ: 0,
@@ -87,6 +96,11 @@ export function isSliding(p: PlayerState): boolean {
   return p.slideTimer > 0 || p.slideRecover > 0;
 }
 
+/** Lunging in a standing tackle (or just after). */
+export function isTackling(p: PlayerState): boolean {
+  return p.tackleTimer > 0;
+}
+
 /** On the ground after being fouled. */
 export function isDown(p: PlayerState): boolean {
   return p.fallTimer > 0;
@@ -112,12 +126,16 @@ export function stepPlayer(
   events: MatchEvent[],
   /** This player has the ball under control (dribbling). */
   hasBall = false,
+  /** Everyone on the pitch (passes are aimed at teammates; see passTarget). */
+  players: readonly PlayerState[] = [],
 ): PlayerStepResult {
   const pressed = (b: Button) => input[b] && !p.prevButtons[b];
   const result: PlayerStepResult = { kicked: false, tackled: false };
 
   p.kickCooldown = Math.max(0, p.kickCooldown - dt);
   p.slideCooldown = Math.max(0, p.slideCooldown - dt);
+  p.tackleCooldown = Math.max(0, p.tackleCooldown - dt);
+  p.sinceTap = Math.min(99, p.sinceTap + dt);
   p.controlLockout = Math.max(0, p.controlLockout - dt);
 
   if (p.fallTimer > 0) {
@@ -132,6 +150,12 @@ export function stepPlayer(
     result.tackled = stepSlide(p, ball, dt, events);
   } else if (p.slideRecover > 0) {
     p.slideRecover = Math.max(0, p.slideRecover - dt);
+    approachVelocity(p, 0, 0, P.deceleration * dt);
+    integrate(p, dt);
+  } else if (p.tackleTimer > 0) {
+    result.tackled = stepTackle(p, ball, dt, events);
+  } else if (p.tackleRecover > 0) {
+    p.tackleRecover = Math.max(0, p.tackleRecover - dt);
     approachVelocity(p, 0, 0, P.deceleration * dt);
     integrate(p, dt);
   } else {
@@ -167,6 +191,11 @@ export function stepPlayer(
       p.shootHeld = false;
       p.shootHeldTime = 0;
       if (pressed('secondary') && p.slideCooldown === 0) startSlide(p, ball, input, events);
+      else if (pressed('primary')) {
+        // X twice quickly: a standing tackle toward the arrows.
+        if (p.sinceTap <= T.tapWindow && p.tackleCooldown === 0) startTackle(p, ball, input);
+        p.sinceTap = 0;
+      }
     }
   }
 
@@ -175,7 +204,7 @@ export function stepPlayer(
     p.pendingTimer -= dt;
     if (p.pendingTimer <= 0 || isSliding(p)) p.pendingKick = null;
     else if (p.kickCooldown === 0 && ballInKickRange(p, ball, hasBall)) {
-      kick(p, ball, input, p.pendingKick, p.pendingPower);
+      kick(p, ball, input, p.pendingKick, p.pendingPower, players);
       events.push({ type: 'kick', player: p.id, kind: p.pendingKick, power: p.pendingPower });
       p.pendingKick = null;
       result.kicked = true;
@@ -248,18 +277,45 @@ function requestKick(p: PlayerState, kind: KickKind, power: number): void {
   p.pendingTimer = K.bufferTime;
 }
 
-function kick(p: PlayerState, ball: BallState, input: PlayerInput, kind: KickKind, power: number): void {
-  // Passes go exactly where the arrows point (or straight ahead); shots go at the goal.
+function kick(
+  p: PlayerState,
+  ball: BallState,
+  input: PlayerInput,
+  kind: KickKind,
+  power: number,
+  players: readonly PlayerState[],
+): void {
+  // Passes go to the teammate the arrows point at (or along the arrows / straight ahead if
+  // nobody is that way); shots go at the goal.
   const move = readMove(input);
   let dirX = Math.cos(p.facing);
   let dirZ = Math.sin(p.facing);
+  // Ground pass: how far it has to roll, and how fast it should get there.
+  let passDistance: number = K.pass.freeDistance;
+  let passArrive: number = K.pass.freeSpeed;
   if (kind === 'shot') {
     const aim = shotDirection(p, ball, move, power);
     dirX = aim.x;
     dirZ = aim.z;
-  } else if (move.mag > P.turnInputThreshold) {
-    dirX = move.x / move.mag;
-    dirZ = move.z / move.mag;
+  } else {
+    if (move.mag > P.turnInputThreshold) {
+      dirX = move.x / move.mag;
+      dirZ = move.z / move.mag;
+    }
+    const to = passTarget(p, ball, dirX, dirZ, players);
+    if (to) {
+      const speed = kind === 'pass' ? K.pass.speed : K.lob.speed;
+      const aim = leadPoint(ball, to, speed);
+      const dx = aim.x - ball.pos.x;
+      const dz = aim.z - ball.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1e-3) {
+        dirX = dx / d;
+        dirZ = dz / d;
+        passDistance = d;
+        passArrive = K.pass.arriveSpeed;
+      }
+    }
   }
 
   // Only the run-up along the kick adds pace: sideways running must not bend it off its line.
@@ -267,7 +323,8 @@ function kick(p: PlayerState, ball: BallState, input: PlayerInput, kind: KickKin
   let horizontal: number;
   let vy: number;
   if (kind === 'pass') {
-    horizontal = K.pass.speed;
+    // The run-up adds pace too, so strike it that much softer.
+    horizontal = Math.max(1, rollSpeedFor(passDistance, passArrive) - runUp);
     vy = K.pass.lift;
   } else if (kind === 'lob') {
     const lift = K.lob.liftDeg * DEG2RAD;
@@ -283,6 +340,58 @@ function kick(p: PlayerState, ball: BallState, input: PlayerInput, kind: KickKin
   ball.vel.y = vy;
   p.kickCooldown = K.cooldown;
   p.controlLockout = CONFIG.control.kickLockout;
+}
+
+/**
+ * Pass assist: the teammate a pass along (dirX, dirZ) goes to: the one nearest that direction
+ * from the ball, within CONFIG.kick.assist.coneDeg either side and maxDistance (nearer ones
+ * win a close call). Null if nobody is that way (the pass then goes along the arrows).
+ */
+export function passTarget(
+  p: PlayerState,
+  ball: BallState,
+  dirX: number,
+  dirZ: number,
+  players: readonly PlayerState[],
+): PlayerState | null {
+  const A = K.assist;
+  const minCos = Math.cos(A.coneDeg * DEG2RAD);
+  let best: PlayerState | null = null;
+  let bestScore = -Infinity;
+  for (const q of players) {
+    if (q === p || q.team !== p.team || q.sentOff) continue;
+    const dx = q.pos.x - ball.pos.x;
+    const dz = q.pos.z - ball.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1 || d > A.maxDistance) continue;
+    const cos = (dx * dirX + dz * dirZ) / d;
+    if (cos < minCos) continue;
+    const score = cos - (d / A.maxDistance) * 0.15;
+    if (score > bestScore) {
+      bestScore = score;
+      best = q;
+    }
+  }
+  return best;
+}
+
+/**
+ * Speed a rolling ball needs to cover `d` metres and still be doing `arrive` m/s, under rolling
+ * resistance a = rollingFriction·g and air drag c·v² (stepBall's model). From v·dv/dx = −(a + c·v²):
+ * d = ln((a + c·v0²) / (a + c·va²)) / 2c. Capped at CONFIG.kick.pass.maxSpeed.
+ */
+export function rollSpeedFor(d: number, arrive: number): number {
+  const a = B.rollingFriction * B.gravity;
+  const c = B.airDrag;
+  const v0 = Math.sqrt(((a + c * arrive * arrive) * Math.exp(2 * c * d) - a) / c);
+  return Math.min(v0, K.pass.maxSpeed);
+}
+
+/** Where to play the ball so a teammate running on meets it: ahead of them by their velocity. */
+function leadPoint(ball: BallState, q: PlayerState, speed: number): { x: number; z: number } {
+  const d = Math.hypot(q.pos.x - ball.pos.x, q.pos.z - ball.pos.z);
+  const t = Math.min(K.assist.maxLead, (d / speed) * 1.25); // the ball slows as it rolls
+  return { x: q.pos.x + q.vel.x * t, z: q.pos.z + q.vel.z * t };
 }
 
 /**
@@ -393,6 +502,47 @@ function startSlide(p: PlayerState, ball: BallState, input: PlayerInput, events:
     d < 1e-3 || (d <= CONFIG.foul.intentRange && (dx * p.slideDirX + dz * p.slideDirZ) / d >= INTENT_COS);
   p.pendingKick = null;
   events.push({ type: 'slide', team: p.team, player: p.id });
+}
+
+/** Standing tackle: a short lunge with a slight crouch, toward the arrows (or at the ball). */
+function startTackle(p: PlayerState, ball: BallState, input: PlayerInput): void {
+  const move = readMove(input);
+  if (move.mag > P.turnInputThreshold) p.facing = Math.atan2(move.z, move.x);
+  else p.facing = Math.atan2(ball.pos.z - p.pos.z, ball.pos.x - p.pos.x);
+  p.tackleDirX = Math.cos(p.facing);
+  p.tackleDirZ = Math.sin(p.facing);
+  p.vel.x = p.tackleDirX * T.speed;
+  p.vel.z = p.tackleDirZ * T.speed;
+  p.tackleTimer = T.duration;
+  p.tackleCooldown = T.cooldown;
+  p.tackleHit = false;
+  p.sinceTap = 99; // a third tap starts a new pair
+  p.pendingKick = null;
+}
+
+/** Returns true if the standing tackle reached the ball this step (the tackler then takes it). */
+function stepTackle(p: PlayerState, ball: BallState, dt: number, events: MatchEvent[]): boolean {
+  const speed = Math.max(0, Math.hypot(p.vel.x, p.vel.z) - T.friction * dt);
+  p.vel.x = p.tackleDirX * speed;
+  p.vel.z = p.tackleDirZ * speed;
+  integrate(p, dt);
+  p.tackleTimer -= dt;
+  if (p.tackleTimer <= 0) {
+    p.tackleTimer = 0;
+    p.tackleRecover = T.recoverTime;
+  }
+  if (p.tackleHit || ball.pos.y > K.maxBallHeight) return false;
+  const dx = ball.pos.x - p.pos.x;
+  const dz = ball.pos.z - p.pos.z;
+  const dist = Math.hypot(dx, dz);
+  // In front of the tackler (the foot goes forward), within reach.
+  if (dist > P.radius + B.radius + T.reach || dx * p.tackleDirX + dz * p.tackleDirZ < 0) return false;
+  p.tackleHit = true;
+  ball.vel.x = p.tackleDirX * T.ballSpeed;
+  ball.vel.z = p.tackleDirZ * T.ballSpeed;
+  ball.vel.y = 0;
+  events.push({ type: 'tackle', team: p.team });
+  return true;
 }
 
 /** Returns true if the slide connected with the ball this step. */

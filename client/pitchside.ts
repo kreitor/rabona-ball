@@ -25,6 +25,7 @@ import {
   FACE_RANGE,
   HAIRC,
   kitFromTeamFile,
+  loadCrest,
   lookForSquad,
   NATIONALITIES,
   plainUpper,
@@ -40,6 +41,7 @@ import {
   type SquadPlayer,
   type TeamData,
 } from './player';
+import { drawLogo } from './player/logo';
 import { PlayerRig } from './players';
 import addIcon from './icons/add-fill.svg';
 import moreIcon from './icons/more-2-fill.svg';
@@ -289,50 +291,16 @@ function randomFace(): Face {
 
 // ---------------------------------------------------------------- logo
 
-const LOGO_SHAPES: Record<string, string> = {
-  circle: '<circle cx="64" cy="64" r="56"/>',
-  shield: '<path d="M64 8 L114 22 V62 C114 92 92 110 64 120 C36 110 14 92 14 62 V22 Z"/>',
-  hexagon: '<path d="M64 8 L113 36 V92 L64 120 L15 92 V36 Z"/>',
-  diamond: '<path d="M64 6 L122 64 L64 122 L6 64 Z"/>',
-  square: '<rect x="10" y="10" width="108" height="108" rx="16"/>',
-};
-
-function logoSymbol(symbol: string, c1: string, c2: string, short: string): string {
-  switch (symbol) {
-    case 'star':
-      return `<path d="M64 30 L73.4 51 L96 53.3 L79 68.5 L83.8 91 L64 79.3 L44.2 91 L49 68.5 L32 53.3 L54.6 51 Z" fill="${c2}"/>`;
-    case 'sun':
-      return (
-        `<circle cx="64" cy="62" r="17" fill="${c2}"/>` +
-        [0, 45, 90, 135, 180, 225, 270, 315]
-          .map(
-            (a) =>
-              `<rect x="61" y="28" width="6" height="12" rx="3" fill="${c2}" transform="rotate(${a} 64 62)"/>`,
-          )
-          .join('')
-      );
-    case 'tower':
-      return `<path d="M44 92 V46 H52 V38 H60 V46 H68 V38 H76 V46 H84 V92 Z" fill="${c2}"/><rect x="58" y="70" width="12" height="22" rx="6" fill="${c1}"/>`;
-    case 'tree':
-      return `<path d="M64 28 L88 62 H76 L94 86 H34 L52 62 H40 Z" fill="${c2}"/><rect x="59" y="86" width="10" height="12" fill="${c2}"/>`;
-    case 'wave':
-      return [56, 78]
-        .map(
-          (y) =>
-            `<path d="M30 ${y} Q42 ${y - 12} 54 ${y} T78 ${y} T102 ${y}" fill="none" stroke="${c2}" stroke-width="9" stroke-linecap="round"/>`,
-        )
-        .join('');
-    default:
-      return `<text x="64" y="78" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="34" fill="${c2}">${esc(short.slice(0, 3))}</text>`;
-  }
-}
-
 /** The logo from the team colours, shape and symbol (the same drawing the original teams use). */
 function logoSvg(team: TeamData): string {
-  const c1 = team.color ?? team.kit.main;
-  const c2 = team.color2 ?? team.kit.second;
-  const shape = LOGO_SHAPES[team.logo.shape] ?? LOGO_SHAPES.shield;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><title>${esc(team.name)}</title><g fill="${c1}" stroke="${c2}" stroke-width="6" stroke-linejoin="round">${shape}</g>${logoSymbol(team.logo.symbol, c1, c2, team.short)}</svg>`;
+  return drawLogo({
+    name: team.name,
+    short: team.short,
+    color: team.color ?? team.kit.main,
+    color2: team.color2 ?? team.kit.second,
+    shape: team.logo.shape,
+    symbol: team.logo.symbol,
+  });
 }
 
 const savedLogoUrl = (id: string) => `${API}/${id}/logo.svg?v=${logoVersion}`;
@@ -581,7 +549,7 @@ function kitPanel(key: KitKey, title: string): string {
           ]),
         )
       : '';
-  return `<section class="tm-panel${previewKit === key ? ' is-on' : ''}" data-kit="${key}">
+  return `<section class="tm-panel" data-kit="${key}">
     <div class="tm-panel-title"><h3>${esc(title)}</h3></div>
     <div class="tm-grid3">
       ${field('Pattern', select(`${key}.pattern`, k.pattern, PATTERNS))}
@@ -620,7 +588,11 @@ function editorPage(crumbLogo: string, crumbName: string, saveLabel: string, for
         <button type="button" class="btn btn-white" data-action="save"><img src="${saveIcon}" alt="" />${saveLabel}</button>
       </div>
       <div class="tm-preview-bar">
-        <div class="tm-tabs">${KITS.map((k) => `<button type="button" data-preview="${k.key}"${previewKit === k.key ? ' class="is-on"' : ''}>${k.tab}</button>`).join('')}</div>
+        ${
+          screen === 'player'
+            ? `<div class="tm-tabs">${KITS.map((k) => `<button type="button" data-preview="${k.key}"${previewKit === k.key ? ' class="is-on"' : ''}>${k.tab}</button>`).join('')}</div>`
+            : '<span></span>'
+        }
         <small id="preview-caption"></small>
       </div>
     </aside>
@@ -690,7 +662,8 @@ function renderTeam(): void {
 
     <section class="tm-group">
       ${divider(kitIcon, 'Kit')}
-      ${KITS.map((k) => kitPanel(k.key, k.title)).join('')}
+      <div class="ps-tabs ps-kit-tabs" role="tablist">${KITS.map((k) => `<button type="button" role="tab" data-kit-tab="${k.key}" aria-selected="${previewKit === k.key}"${previewKit === k.key ? ' class="is-on"' : ''}>${k.tab}</button>`).join('')}</div>
+      ${kitPanel(previewKit, KITS.find((k) => k.key === previewKit)!.title)}
     </section>
 
     <section class="tm-group">
@@ -961,6 +934,10 @@ app.addEventListener('click', (e) => {
     status = '';
     return render();
   }
+  if (d.kitTab) {
+    previewKit = d.kitTab as KitKey;
+    return render();
+  }
   if (d.preview) {
     focusKit(d.preview as KitKey);
     return updatePreview();
@@ -1164,14 +1141,29 @@ const IDLE = {
 function kitFor(team: TeamData, which: KitKey): { kit: Kit; keeper: boolean } {
   const home = kitFromTeamFile(team);
   if (which === 'goalie') return { kit: home, keeper: true };
-  return { kit: which === 'away' ? (awayKitFromTeamFile(team) ?? home) : home, keeper: false };
+  return { kit: which === 'away' ? awayKitFromTeamFile(team) : home, keeper: false };
 }
 
-function lookIn(team: TeamData, p: SquadPlayer, which: KitKey) {
+/** Loaded crests by logo URL (the preview paints synchronously; a new logo repaints on load). */
+const crestCache = new Map<string, HTMLImageElement | null>();
+
+function crestOf(team: TeamData): HTMLImageElement | null {
+  const url = logoUrlFor(team);
+  if (!crestCache.has(url)) {
+    crestCache.set(url, null);
+    void loadCrest(url).then((img) => {
+      crestCache.set(url, img);
+      if (img && (screen === 'team' || screen === 'player')) updatePreview();
+    });
+  }
+  return crestCache.get(url) ?? null;
+}
+
+function lookIn(team: TeamData, p: SquadPlayer, which: KitKey, crest = crestOf(team)) {
   const { kit, keeper } = kitFor(team, which);
   // The preview shows the kit you're editing, whatever the player's position.
   const pos: Position = keeper ? 'GK' : p.pos === 'GK' ? 'FWD' : p.pos;
-  return lookForSquad({ ...p, pos }, kit, team.kit.nameOnBack);
+  return lookForSquad({ ...p, pos }, kit, team.kit.nameOnBack, crest);
 }
 
 /** The big preview on the edit screen: drag to turn. */
@@ -1304,7 +1296,7 @@ class Busts {
       this.renderer.setSize(520, 248, false);
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     }
-    const player = new BuiltPlayer(lookIn(team, p, 'kit'));
+    const player = new BuiltPlayer(lookIn(team, p, 'kit', await loadCrest(logoUrlFor(team))));
     this.scene.add(player.root);
     new PlayerRig(player.root).update({ ...IDLE, dt: 0 });
     player.root.rotation.y = 0;

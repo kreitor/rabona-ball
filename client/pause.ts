@@ -5,6 +5,8 @@ export interface PauseActions {
   restart(): void;
   /** QUIT TO MAIN MENU. */
   quit(): void;
+  /** SETTINGS (BACK there reopens the pause screen). */
+  settings(): void;
   /** Whether the pause screen may open now (not over the main menu). */
   canOpen(): boolean;
 }
@@ -139,6 +141,9 @@ export class PauseMenu {
         break;
       case 'stats':
         this.setView('stats');
+        break;
+      case 'settings':
+        this.actions.settings();
         break;
       case 'back':
         this.setView('menu');

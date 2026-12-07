@@ -39,7 +39,15 @@ export interface BallState {
 }
 
 export type Role = 'keeper' | 'outfield';
-export type GameMode = 'solo' | '5v5';
+export type GameMode = 'solo' | '5v5' | '3v3';
+
+/** Match rules you can switch off (SETTINGS). */
+export interface MatchRules {
+  /** Slide tackles into a player are fouls (off: contact plays on, no free kicks or penalties). */
+  fouls: boolean;
+  /** Fouls earn yellow and red cards (off: no bookings, nobody is sent off). */
+  cards: boolean;
+}
 
 export interface PlayerState {
   /** Index in MatchState.players. */
@@ -47,6 +55,11 @@ export interface PlayerState {
   team: Team;
   role: Role;
   number: number;
+  /**
+   * Squad slot: keeper 0, defenders 1 and 2, midfielder 3, forward 4 (the 5v5 formation order).
+   * 3v3 fields slots 0, 1 and 4; solo slot 4.
+   */
+  slot: number;
   /** Formation slot in world coordinates (already mirrored for the away team). */
   slotX: number;
   slotZ: number;
@@ -74,6 +87,15 @@ export interface PlayerState {
   slideHit: boolean;
   /** The current slide was aimed at the ball when it started (see CONFIG.foul.intent*). */
   slideIntent: boolean;
+  /** > 0 during a standing tackle (X twice), then recovering; its direction. */
+  tackleTimer: number;
+  tackleRecover: number;
+  tackleCooldown: number;
+  tackleDirX: number;
+  tackleDirZ: number;
+  tackleHit: boolean;
+  /** Seconds since X was last pressed (a second press within CONFIG.tackle.tapWindow tackles). */
+  sinceTap: number;
   /** > 0 while on the ground after being fouled; the direction they were knocked toward. */
   fallTimer: number;
   fallDirX: number;
@@ -186,6 +208,7 @@ export interface FinalAttack {
 
 export interface MatchState {
   mode: GameMode;
+  rules: MatchRules;
   tick: number;
   time: number;
   phase: MatchPhase;

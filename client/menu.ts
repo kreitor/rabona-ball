@@ -1,39 +1,31 @@
-import { CONFIG, type GameMode } from '../shared';
+import { CONFIG } from '../shared';
 
 export interface MainMenuActions {
   /** QUICK GAME: team selection. */
   play(): void;
   /** CUSTOMIZE: the My Player screen. */
   customize(): void;
+  /** SETTINGS (client/settings.ts). */
+  settings(): void;
 }
-
-type View = 'home' | 'settings';
 
 const COLUMNS = 2;
 /** Confirm with Enter, Space or the pass key (X). */
 const CONFIRM_KEYS = ['Enter', 'Space', ...CONFIG.input.keys.primary];
-const BACK_KEYS = ['Escape', 'Backspace'];
 const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLUMNS, ArrowDown: COLUMNS };
 /** Standard-mapping gamepad buttons. */
-const PAD = { confirm: 0, back: 1, up: 12, down: 13, left: 14, right: 15 } as const;
-const MODE_KEY = 'rabona-ball:mode';
+const PAD = { confirm: 0, up: 12, down: 13, left: 14, right: 15 } as const;
 
 /**
  * The main menu (Figma "MAIN MENU"): a 2x2 grid of items. Arrow keys / D-pad / stick move the
- * selection, Enter / Space / X / gamepad A choose, Esc / B go back. ONLINE is not available yet;
- * CUSTOMIZE opens My Player. SETTINGS holds the game mode (5v5 match or solo practice).
+ * selection, Enter / Space / X / gamepad A choose. ONLINE is not available yet;
+ * CUSTOMIZE opens My Player, SETTINGS the settings screen.
  */
 export class MainMenu {
   private readonly root = document.getElementById('main-menu') as HTMLElement;
-  private readonly panels = Array.from(this.root.querySelectorAll<HTMLElement>('.main-menu-panel'));
-  private readonly modeLabel = this.root.querySelector<HTMLElement>('[data-bind="mode-label"]')!;
-  private view: View = 'home';
   private selected = 0;
   private padPrev = new Set<string>();
   private open = true;
-  /** Opened from elsewhere (QUICK GAME's SETTINGS): BACK from settings returns there. */
-  private returnTo: (() => void) | null = null;
-  mode: GameMode = loadMode();
 
   constructor(private readonly actions: MainMenuActions) {
     window.addEventListener('keydown', (e) => this.onKey(e), { capture: true });
@@ -41,8 +33,7 @@ export class MainMenu {
       item.addEventListener('mouseenter', () => this.select(this.items().indexOf(item)));
       item.addEventListener('click', () => this.activate(item));
     }
-    this.showMode();
-    this.setView('home');
+    this.select(0);
   }
 
   get isOpen(): boolean {
@@ -52,21 +43,6 @@ export class MainMenu {
   show(): void {
     this.open = true;
     this.root.hidden = false;
-    this.returnTo = null;
-    this.setView('home');
-  }
-
-  /** Open straight on SETTINGS; BACK there calls `onBack` instead of showing the menu. */
-  showSettings(onBack: () => void): void {
-    this.show();
-    this.returnTo = onBack;
-    this.setView('settings');
-  }
-
-  setMode(mode: GameMode): void {
-    this.mode = mode;
-    saveMode(mode);
-    this.showMode();
   }
 
   hide(): void {
@@ -82,7 +58,6 @@ export class MainMenu {
       const pressed = (i: number) => pad.buttons[i]?.pressed ?? false;
       const [x = 0, y = 0] = pad.axes;
       if (pressed(PAD.confirm)) down.add('confirm');
-      if (pressed(PAD.back)) down.add('back');
       if (pressed(PAD.up) || y < -0.6) down.add('up');
       if (pressed(PAD.down) || y > 0.6) down.add('down');
       if (pressed(PAD.left) || x < -0.6) down.add('left');
@@ -96,18 +71,6 @@ export class MainMenu {
     if (fresh('left')) this.move(-1);
     if (fresh('right')) this.move(1);
     if (fresh('confirm')) this.activate(this.items()[this.selected]);
-    if (fresh('back')) this.goBack();
-  }
-
-  /** BACK / Esc: from settings to the menu (or wherever settings was opened from). */
-  private goBack(): void {
-    if (this.view === 'settings' && this.returnTo) {
-      const done = this.returnTo;
-      this.returnTo = null;
-      this.hide();
-      return done();
-    }
-    this.setView('home');
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -119,7 +82,6 @@ export class MainMenu {
     if (step !== undefined) this.move(step);
     else if (e.repeat) return;
     else if (CONFIRM_KEYS.includes(e.code)) this.activate(this.items()[this.selected]);
-    else if (BACK_KEYS.includes(e.code)) this.goBack();
   }
 
   private activate(item: HTMLElement | undefined): void {
@@ -132,30 +94,13 @@ export class MainMenu {
         this.actions.customize();
         break;
       case 'settings':
-        this.setView('settings');
-        break;
-      case 'mode':
-        this.setMode(this.mode === '5v5' ? 'solo' : '5v5');
-        break;
-      case 'back':
-        this.goBack();
+        this.actions.settings();
         break;
     }
   }
 
-  private showMode(): void {
-    this.modeLabel.textContent = this.mode === '5v5' ? '5V5' : 'SOLO';
-  }
-
-  private setView(view: View): void {
-    this.view = view;
-    for (const panel of this.panels) panel.hidden = panel.dataset.view !== view;
-    this.select(0);
-  }
-
   private items(): HTMLButtonElement[] {
-    const panel = this.panels.find((p) => p.dataset.view === this.view)!;
-    return Array.from(panel.querySelectorAll<HTMLButtonElement>('.main-menu-item'));
+    return Array.from(this.root.querySelectorAll<HTMLButtonElement>('.main-menu-item'));
   }
 
   /**
@@ -178,21 +123,5 @@ export class MainMenu {
     if (index < 0 || items[index]?.getAttribute('aria-disabled') === 'true') return;
     this.selected = index;
     items.forEach((item, i) => item.classList.toggle('is-selected', i === index));
-  }
-}
-
-function loadMode(): GameMode {
-  try {
-    return localStorage.getItem(MODE_KEY) === 'solo' ? 'solo' : '5v5';
-  } catch {
-    return '5v5';
-  }
-}
-
-function saveMode(mode: GameMode): void {
-  try {
-    localStorage.setItem(MODE_KEY, mode);
-  } catch {
-    // storage unavailable (private mode etc.): the choice just isn't remembered
   }
 }
