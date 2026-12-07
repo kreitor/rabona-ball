@@ -1,0 +1,131 @@
+{
+  "format": "rabona-team",
+  "version": 1,
+  "id": "cf-torrealba",
+  "name": "CF Torrealba",
+  "short": "TRB",
+  "logo": {
+    "file": "logo.svg",
+    "shape": "shield",
+    "symbol": "tower"
+  },
+  "kit": {
+    "pattern": "sash",
+    "main": "#ece5d1",
+    "second": "#2f6b34",
+    "sleeves": "main",
+    "shorts": "#2f6b34",
+    "socks": "#ece5d1",
+    "boots": "#1d1d1d",
+    "number": "#2f6b34",
+    "keeper": "#2b2b2b",
+    "nameOnBack": true
+  },
+  "squad": [
+    {
+      "first": "Sergio",
+      "last": "Iglesias",
+      "shirtName": "",
+      "num": 13,
+      "pos": "GK",
+      "nationality": "Spain",
+      "face": {
+        "skin": 0,
+        "hair": 0,
+        "hc": 0,
+        "eyes": 1,
+        "ec": 2,
+        "brows": 0,
+        "nose": 0,
+        "mouth": 3,
+        "beard": 0,
+        "head": 3
+      },
+      "boots": 0
+    },
+    {
+      "first": "Aitor",
+      "last": "Herrero",
+      "shirtName": "",
+      "num": 5,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 7,
+        "hc": 2,
+        "eyes": 3,
+        "ec": 0,
+        "brows": 0,
+        "nose": 0,
+        "mouth": 2,
+        "beard": 2,
+        "head": 0
+      },
+      "boots": 2
+    },
+    {
+      "first": "Emilio",
+      "last": "Romero",
+      "shirtName": "",
+      "num": 4,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 0,
+        "hair": 6,
+        "hc": 5,
+        "eyes": 2,
+        "ec": 3,
+        "brows": 0,
+        "nose": 3,
+        "mouth": 1,
+        "beard": 3,
+        "head": 0
+      },
+      "boots": 0
+    },
+    {
+      "first": "Álvaro",
+      "last": "Santana",
+      "shirtName": "",
+      "num": 6,
+      "pos": "MID",
+      "nationality": "Spain",
+      "face": {
+        "skin": 1,
+        "hair": 1,
+        "hc": 2,
+        "eyes": 1,
+        "ec": 2,
+        "brows": 3,
+        "nose": 0,
+        "mouth": 3,
+        "beard": 4,
+        "head": 3
+      },
+      "boots": 2
+    },
+    {
+      "first": "Manuel",
+      "last": "Morales",
+      "shirtName": "",
+      "num": 19,
+      "pos": "FWD",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 3,
+        "hc": 2,
+        "eyes": 0,
+        "ec": 1,
+        "brows": 3,
+        "nose": 2,
+        "mouth": 3,
+        "beard": 2,
+        "head": 0
+      },
+      "boots": 0
+    }
+  ]
+}

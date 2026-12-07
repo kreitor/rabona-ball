@@ -1,0 +1,131 @@
+{
+  "format": "rabona-team",
+  "version": 1,
+  "id": "racing-montesol",
+  "name": "Racing Montesol",
+  "short": "MSL",
+  "logo": {
+    "file": "logo.svg",
+    "shape": "shield",
+    "symbol": "sun"
+  },
+  "kit": {
+    "pattern": "plain",
+    "main": "#f28c28",
+    "second": "#0b2a5b",
+    "sleeves": "main",
+    "shorts": "#0b2a5b",
+    "socks": "#f28c28",
+    "boots": "#1d1d1d",
+    "number": "#0b2a5b",
+    "keeper": "#7fb3e6",
+    "nameOnBack": true
+  },
+  "squad": [
+    {
+      "first": "Hugo",
+      "last": "Carrasco",
+      "shirtName": "",
+      "num": 1,
+      "pos": "GK",
+      "nationality": "Spain",
+      "face": {
+        "skin": 3,
+        "hair": 2,
+        "hc": 2,
+        "eyes": 1,
+        "ec": 5,
+        "brows": 0,
+        "nose": 1,
+        "mouth": 1,
+        "beard": 4,
+        "head": 0
+      },
+      "boots": 3
+    },
+    {
+      "first": "Héctor",
+      "last": "Torres",
+      "shirtName": "",
+      "num": 3,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 4,
+        "hair": 4,
+        "hc": 4,
+        "eyes": 2,
+        "ec": 5,
+        "brows": 2,
+        "nose": 0,
+        "mouth": 2,
+        "beard": 2,
+        "head": 3
+      },
+      "boots": 1
+    },
+    {
+      "first": "Luis",
+      "last": "Ferrer",
+      "shirtName": "",
+      "num": 12,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 0,
+        "hc": 2,
+        "eyes": 1,
+        "ec": 0,
+        "brows": 0,
+        "nose": 1,
+        "mouth": 2,
+        "beard": 4,
+        "head": 2
+      },
+      "boots": 3
+    },
+    {
+      "first": "Unai",
+      "last": "Rojas",
+      "shirtName": "",
+      "num": 14,
+      "pos": "MID",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 6,
+        "hc": 5,
+        "eyes": 0,
+        "ec": 3,
+        "brows": 1,
+        "nose": 0,
+        "mouth": 0,
+        "beard": 4,
+        "head": 1
+      },
+      "boots": 0
+    },
+    {
+      "first": "Santiago",
+      "last": "Guerrero",
+      "shirtName": "",
+      "num": 17,
+      "pos": "FWD",
+      "nationality": "Spain",
+      "face": {
+        "skin": 2,
+        "hair": 5,
+        "hc": 1,
+        "eyes": 0,
+        "ec": 2,
+        "brows": 2,
+        "nose": 0,
+        "mouth": 2,
+        "beard": 2,
+        "head": 2
+      },
+      "boots": 2
+    }
+  ]
+}

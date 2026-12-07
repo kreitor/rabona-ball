@@ -1,0 +1,131 @@
+{
+  "format": "rabona-team",
+  "version": 1,
+  "id": "ud-valdeluz",
+  "name": "UD Valdeluz",
+  "short": "VDL",
+  "logo": {
+    "file": "logo.svg",
+    "shape": "circle",
+    "symbol": "wave"
+  },
+  "kit": {
+    "pattern": "plain",
+    "main": "#138a8a",
+    "second": "#f1f1f1",
+    "sleeves": "second",
+    "shorts": "#0b3b3b",
+    "socks": "#138a8a",
+    "boots": "#1d1d1d",
+    "number": "#ffffff",
+    "keeper": "#f28c28",
+    "nameOnBack": true
+  },
+  "squad": [
+    {
+      "first": "Adrián",
+      "last": "Moya",
+      "shirtName": "",
+      "num": 1,
+      "pos": "GK",
+      "nationality": "Spain",
+      "face": {
+        "skin": 1,
+        "hair": 5,
+        "hc": 2,
+        "eyes": 2,
+        "ec": 0,
+        "brows": 0,
+        "nose": 0,
+        "mouth": 2,
+        "beard": 1,
+        "head": 1
+      },
+      "boots": 0
+    },
+    {
+      "first": "Raúl",
+      "last": "Gallego",
+      "shirtName": "",
+      "num": 15,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 1,
+        "hair": 3,
+        "hc": 1,
+        "eyes": 1,
+        "ec": 3,
+        "brows": 3,
+        "nose": 3,
+        "mouth": 2,
+        "beard": 3,
+        "head": 1
+      },
+      "boots": 5
+    },
+    {
+      "first": "Tomás",
+      "last": "Marín",
+      "shirtName": "",
+      "num": 4,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 0,
+        "hc": 5,
+        "eyes": 0,
+        "ec": 2,
+        "brows": 0,
+        "nose": 1,
+        "mouth": 0,
+        "beard": 0,
+        "head": 1
+      },
+      "boots": 4
+    },
+    {
+      "first": "Álvaro",
+      "last": "Prieto",
+      "shirtName": "",
+      "num": 18,
+      "pos": "MID",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 1,
+        "hc": 1,
+        "eyes": 0,
+        "ec": 2,
+        "brows": 3,
+        "nose": 1,
+        "mouth": 0,
+        "beard": 2,
+        "head": 3
+      },
+      "boots": 1
+    },
+    {
+      "first": "Javier",
+      "last": "Ibáñez",
+      "shirtName": "",
+      "num": 7,
+      "pos": "FWD",
+      "nationality": "Spain",
+      "face": {
+        "skin": 4,
+        "hair": 3,
+        "hc": 4,
+        "eyes": 2,
+        "ec": 0,
+        "brows": 1,
+        "nose": 2,
+        "mouth": 0,
+        "beard": 3,
+        "head": 2
+      },
+      "boots": 1
+    }
+  ]
+}

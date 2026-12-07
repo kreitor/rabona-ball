@@ -112,6 +112,16 @@ When your team scores, press **C** during the goal celebration to play My Player
 once (arms up, knee slide, airplane or point to the sky). It is animation only; the sim never
 sees it.
 
+## Teams
+
+`public/assets/teams/` holds five more teams: UD Valdeluz, Racing Montesol, CF Torrealba,
+SD Pinarejo and Atlético Miramar (`index.json` lists their ids). Each `team.json` has the kit
+(same fields as Kit Room's kit.json, so `kitFromTeamFile` reads it), a simple `logo.svg` and a
+squad of 5 in formation order (keeper, defender, defender, midfielder, forward) with names,
+numbers, nationality, faces and boots. Players are built at runtime with `lookForSquad` and
+`BuiltPlayer`, so a team needs no .glb files. They are not in matches yet: that comes with team
+selection. To see them, run `npm run dev` and open `/tools/teams.html`.
+
 ## CI and demo deploys
 
 - `.github/workflows/ci.yml` runs `npm run check` and `npm run build` on every PR and push to `main`.

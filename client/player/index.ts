@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { buildBody } from './body';
 import { BOOTS, shirtName, type MyPlayer } from './settings';
+import type { SquadPlayer } from './teams';
 import { keeperKit, kitFromTeamFile, paintAtlas, type Kit, type Look, type TeamFile } from './texture';
 
 export * from './face';
 export * from './settings';
+export * from './teams';
 export { kitFromTeamFile, type Kit, type TeamFile } from './texture';
 
 /** The back print uses the HUD font. */
@@ -37,6 +39,27 @@ export function lookFor(
     kit: keeper ? keeperKit(kit) : kit,
     number,
     backName: shirtName(mp),
+    boots: { upper: boots.upper, accent: boots.accent },
+    font: FONT_FAMILY,
+  };
+}
+
+/** The back-print font has no accented letters: "Ibáñez" prints as "IBANEZ". */
+export function plainUpper(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+}
+
+/** The look of a squad player from a team file (keepers get the keeper kit). */
+export function lookForSquad(p: SquadPlayer, kit: Kit, nameOnBack = true): Look {
+  const boots = BOOTS[p.boots] ?? BOOTS[0];
+  return {
+    face: p.face,
+    kit: p.pos === 'GK' ? keeperKit(kit) : kit,
+    number: p.num,
+    backName: nameOnBack ? plainUpper(p.shirtName.trim() || p.last.trim()) : '',
     boots: { upper: boots.upper, accent: boots.accent },
     font: FONT_FAMILY,
   };

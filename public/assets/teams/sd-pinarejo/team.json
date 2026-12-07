@@ -1,0 +1,131 @@
+{
+  "format": "rabona-team",
+  "version": 1,
+  "id": "sd-pinarejo",
+  "name": "SD Pinarejo",
+  "short": "PNR",
+  "logo": {
+    "file": "logo.svg",
+    "shape": "diamond",
+    "symbol": "tree"
+  },
+  "kit": {
+    "pattern": "pinstripes",
+    "main": "#5b2a86",
+    "second": "#c9a227",
+    "sleeves": "main",
+    "shorts": "#5b2a86",
+    "socks": "#c9a227",
+    "boots": "#1d1d1d",
+    "number": "#c9a227",
+    "keeper": "#d7f33a",
+    "nameOnBack": true
+  },
+  "squad": [
+    {
+      "first": "Jorge",
+      "last": "Martínez",
+      "shirtName": "",
+      "num": 1,
+      "pos": "GK",
+      "nationality": "Spain",
+      "face": {
+        "skin": 1,
+        "hair": 6,
+        "hc": 2,
+        "eyes": 2,
+        "ec": 0,
+        "brows": 1,
+        "nose": 0,
+        "mouth": 3,
+        "beard": 4,
+        "head": 0
+      },
+      "boots": 4
+    },
+    {
+      "first": "Óscar",
+      "last": "Durán",
+      "shirtName": "",
+      "num": 12,
+      "pos": "DEF",
+      "nationality": "Peru",
+      "face": {
+        "skin": 0,
+        "hair": 1,
+        "hc": 1,
+        "eyes": 1,
+        "ec": 0,
+        "brows": 0,
+        "nose": 3,
+        "mouth": 0,
+        "beard": 1,
+        "head": 1
+      },
+      "boots": 5
+    },
+    {
+      "first": "Diego",
+      "last": "Giménez",
+      "shirtName": "",
+      "num": 5,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 6,
+        "hc": 5,
+        "eyes": 0,
+        "ec": 5,
+        "brows": 2,
+        "nose": 3,
+        "mouth": 1,
+        "beard": 4,
+        "head": 0
+      },
+      "boots": 4
+    },
+    {
+      "first": "Sergio",
+      "last": "Castro",
+      "shirtName": "",
+      "num": 16,
+      "pos": "MID",
+      "nationality": "Paraguay",
+      "face": {
+        "skin": 5,
+        "hair": 1,
+        "hc": 1,
+        "eyes": 2,
+        "ec": 1,
+        "brows": 1,
+        "nose": 1,
+        "mouth": 1,
+        "beard": 0,
+        "head": 3
+      },
+      "boots": 1
+    },
+    {
+      "first": "Héctor",
+      "last": "Castillo",
+      "shirtName": "",
+      "num": 17,
+      "pos": "FWD",
+      "nationality": "Spain",
+      "face": {
+        "skin": 0,
+        "hair": 0,
+        "hc": 5,
+        "eyes": 3,
+        "ec": 5,
+        "brows": 3,
+        "nose": 1,
+        "mouth": 2,
+        "beard": 2,
+        "head": 2
+      },
+      "boots": 4
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "format": "rabona-team",
+  "version": 1,
+  "id": "atletico-miramar",
+  "name": "Atlético Miramar",
+  "short": "MIR",
+  "logo": {
+    "file": "logo.svg",
+    "shape": "hexagon",
+    "symbol": "star"
+  },
+  "kit": {
+    "pattern": "chevron",
+    "main": "#7fb3e6",
+    "second": "#0b2a5b",
+    "sleeves": "second",
+    "shorts": "#0b2a5b",
+    "socks": "#7fb3e6",
+    "boots": "#1d1d1d",
+    "number": "#0b2a5b",
+    "keeper": "#e85d9a",
+    "nameOnBack": true
+  },
+  "squad": [
+    {
+      "first": "Unai",
+      "last": "Pascual",
+      "shirtName": "",
+      "num": 13,
+      "pos": "GK",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 2,
+        "hc": 2,
+        "eyes": 1,
+        "ec": 2,
+        "brows": 2,
+        "nose": 1,
+        "mouth": 0,
+        "beard": 0,
+        "head": 1
+      },
+      "boots": 2
+    },
+    {
+      "first": "Jorge",
+      "last": "Jiménez",
+      "shirtName": "",
+      "num": 4,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 1,
+        "hair": 6,
+        "hc": 0,
+        "eyes": 2,
+        "ec": 4,
+        "brows": 1,
+        "nose": 3,
+        "mouth": 1,
+        "beard": 3,
+        "head": 3
+      },
+      "boots": 0
+    },
+    {
+      "first": "Gonzalo",
+      "last": "Álvarez",
+      "shirtName": "",
+      "num": 3,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 2,
+        "hair": 2,
+        "hc": 4,
+        "eyes": 3,
+        "ec": 2,
+        "brows": 3,
+        "nose": 1,
+        "mouth": 2,
+        "beard": 2,
+        "head": 0
+      },
+      "boots": 4
+    },
+    {
+      "first": "Daniel",
+      "last": "Cano",
+      "shirtName": "",
+      "num": 14,
+      "pos": "MID",
+      "nationality": "Spain",
+      "face": {
+        "skin": 3,
+        "hair": 3,
+        "hc": 3,
+        "eyes": 0,
+        "ec": 0,
+        "brows": 2,
+        "nose": 3,
+        "mouth": 0,
+        "beard": 2,
+        "head": 1
+      },
+      "boots": 4
+    },
+    {
+      "first": "Manuel",
+      "last": "Vázquez",
+      "shirtName": "",
+      "num": 19,
+      "pos": "FWD",
+      "nationality": "Spain",
+      "face": {
+        "skin": 0,
+        "hair": 0,
+        "hc": 1,
+        "eyes": 1,
+        "ec": 2,
+        "brows": 1,
+        "nose": 1,
+        "mouth": 3,
+        "beard": 4,
+        "head": 1
+      },
+      "boots": 0
+    }
+  ]
+}
