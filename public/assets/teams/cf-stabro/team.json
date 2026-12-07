@@ -13,7 +13,7 @@
     "symbol": "initials"
   },
   "kit": {
-    "pattern": "hoops",
+    "pattern": "halves",
     "main": "#a7c686",
     "second": "#3d6868",
     "sleeves": "main",
@@ -126,6 +126,27 @@
         "head": 3
       },
       "boots": 2
+    },
+    {
+      "first": "NICK",
+      "last": "RUDAS",
+      "shirtName": "NICK RUDAS",
+      "num": 76,
+      "pos": "FWD",
+      "nationality": "Ukraine",
+      "face": {
+        "skin": 0,
+        "hair": 3,
+        "hc": 0,
+        "eyes": 0,
+        "ec": 0,
+        "brows": 2,
+        "nose": 3,
+        "mouth": 3,
+        "beard": 0,
+        "head": 1
+      },
+      "boots": 4
     },
     {
       "first": "Álex",

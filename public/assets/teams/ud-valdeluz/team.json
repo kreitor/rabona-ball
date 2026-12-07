@@ -130,5 +130,23 @@
   ],
   "color": "#008d8b",
   "color2": "#dacdac",
-  "color3": "#260d0d"
+  "color3": "#260d0d",
+  "away": {
+    "pattern": "plain",
+    "main": "#dacdac",
+    "second": "#008d8b",
+    "sleeves": "main",
+    "shorts": "#dacdac",
+    "socks": "#dacdac",
+    "number": "#008d8b"
+  },
+  "goalie": {
+    "pattern": "plain",
+    "main": "#f28c28",
+    "second": "#c55f00",
+    "sleeves": "main",
+    "shorts": "#0b3b3b",
+    "socks": "#f28c28",
+    "number": "#111111"
+  }
 }
