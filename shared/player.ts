@@ -287,17 +287,42 @@ function kick(p: PlayerState, ball: BallState, input: PlayerInput, kind: KickKin
 
 /**
  * Upward speed that puts a shot at its power's height (CONFIG.kick.shot) when it reaches the goal
- * line: flight time with quadratic drag, t = (e^(k·d) − 1) / (k·v), then y = y0 + vy·t − g·t²/2.
+ * line. Starts from the drag-free estimate, then corrects it a few times by flying the ball with
+ * the same gravity and air drag as the real ball (no bounces), so long shots arrive as high as
+ * short ones.
  */
 function shotLift(p: PlayerState, ball: BallState, horizontal: number, power: number): number {
   const S = K.shot;
   const goalX = (p.team === 'home' ? 1 : -1) * (F.length / 2);
   const d = Math.max(0.5, Math.abs(goalX - ball.pos.x));
-  const k = B.airDrag;
-  const t = (Math.exp(k * d) - 1) / (k * horizontal);
   const height = lerp(S.minHeight, S.maxHeight, power ** S.heightCurve);
-  const vy = (height - ball.pos.y + (B.gravity * t * t) / 2) / t;
-  return clamp(vy, 0, horizontal * Math.tan(S.maxLiftDeg * DEG2RAD));
+  const maxVy = horizontal * Math.tan(S.maxLiftDeg * DEG2RAD);
+  const t = d / horizontal;
+  let vy = clamp((height - ball.pos.y + (B.gravity * t * t) / 2) / t, 0, maxVy);
+  for (let i = 0; i < 4; i++) {
+    const miss = height - flightHeight(d, horizontal, ball.pos.y, vy);
+    if (Math.abs(miss) < 0.01) break;
+    vy = clamp(vy + miss / t, 0, maxVy); // more lift raises the arrival roughly by Δvy·t
+  }
+  return vy;
+}
+
+/** Height of a ball after flying `d` metres forward (gravity and drag as in stepBall, no floor). */
+function flightHeight(d: number, vx0: number, y0: number, vy0: number): number {
+  const h = 1 / CONFIG.sim.hz / B.substeps;
+  let x = 0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
+  for (let i = 0; i < 4000 && x < d; i++) {
+    vy -= B.gravity * h;
+    const k = Math.max(0, 1 - B.airDrag * Math.hypot(vx, vy) * h);
+    vx *= k;
+    vy *= k;
+    x += vx * h;
+    y += vy * h;
+  }
+  return y;
 }
 
 /**

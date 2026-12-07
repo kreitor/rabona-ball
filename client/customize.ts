@@ -88,7 +88,11 @@ export class CustomizeMenu {
   private spin = -0.5;
   private lastFrame = 0;
 
-  constructor(private readonly onSave: (mp: MyPlayer) => void) {
+  constructor(
+    private readonly onSave: (mp: MyPlayer) => void,
+    /** Your team's kit for the preview (null: the default home team's). */
+    private readonly homeKit: () => Kit | null = () => null,
+  ) {
     this.root.innerHTML = this.markup();
     this.stage = this.root.querySelector('.cz-stage')!;
     this.status = this.root.querySelector('.cz-status')!;
@@ -320,7 +324,7 @@ export class CustomizeMenu {
 
   private startPreview(): void {
     if (!this.renderer) this.setupScene();
-    Promise.all([loadHomeKit(CONFIG.teams.home.models[0]), backPrintFont()])
+    Promise.all([this.homeKit() ?? loadHomeKit(CONFIG.teams.home.models[0]), backPrintFont()])
       .then(([kit]) => {
         this.kit = kit;
         this.refreshPreview();

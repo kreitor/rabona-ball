@@ -991,3 +991,254 @@ body {
   opacity: 0.5;
   pointer-events: none;
 }
+
+/* ------------------------------------------------------------ QUICK GAME (Figma "QUICK GAME" and
+   "QUICK GAME > Teams selected"), laid out in the 1400x800 frame. */
+.quick-game {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  overflow: hidden;
+  background: #152019;
+  color: var(--hud-paper);
+  font-family: var(--hud-font);
+  user-select: none;
+}
+.quick-game[hidden] {
+  display: none;
+}
+.quick-game button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* Design: the image fills a 1546x883 box centred at the top, cropped as in Figma. */
+.qg-bg {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(1546 / 1400 * 100%);
+  height: calc(883 / 800 * 100%);
+  overflow: hidden;
+  transform: translateX(-50%);
+}
+.qg-bg img {
+  position: absolute;
+  top: 0;
+  left: -47.47%;
+  width: 216.19%;
+  max-width: none;
+  height: 99.96%;
+}
+.qg-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.26);
+  -webkit-backdrop-filter: blur(20px); /* Safari; must come first or the minifier drops the standard one */
+  backdrop-filter: blur(20px);
+}
+/* The players are drawn here, inside their boxes only; everything else stays see-through. */
+.qg-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.qg-title {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.qg-title img {
+  display: block;
+}
+.qg-title h1 {
+  margin: 0;
+  font: inherit;
+  font-size: 32px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+}
+
+.qg-view {
+  position: absolute;
+  inset: 0;
+}
+.qg-view[hidden] {
+  display: none;
+}
+
+/* ---- screen 1: team selection */
+.qg-teams {
+  inset: var(--hud-inset);
+  display: flex;
+  gap: 16px;
+}
+.qg-team {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.qg-panel {
+  flex: 1;
+  min-height: 0;
+  border: var(--hud-border) solid var(--hud-ink);
+  background: var(--hud-panel);
+  transition: background-color 0.2s;
+}
+.qg-pick {
+  display: flex;
+  gap: 10px;
+}
+.qg-arrow {
+  flex: none;
+  width: 98px;
+  height: 98px;
+  padding: 0;
+}
+.qg-arrow img {
+  display: block;
+}
+.qg-arrow:hover {
+  background: #2b3846;
+}
+.qg-name {
+  flex: 1;
+  min-width: 0;
+  height: 98px;
+  padding: 0 16px;
+  overflow: hidden;
+  font-size: 32px;
+  letter-spacing: 0.04em;
+}
+/* The side the keyboard changes (not in the design): a white outline, like the main menu's. */
+.qg-team.is-focused .qg-name {
+  outline: var(--hud-border) solid var(--hud-paper);
+  outline-offset: 3px;
+}
+.qg-middle {
+  flex: none;
+  width: 240px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 0 16px;
+}
+.qg-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px 28px 12px 16px;
+  border: 0;
+  background: none;
+  color: var(--hud-paper);
+  font-size: 24px;
+  letter-spacing: 0.04em;
+}
+.qg-back img {
+  display: block;
+}
+.qg-back span {
+  text-box: trim-both cap alphabetic;
+}
+
+/* ---- menu items (both screens): 120px boxes, icon above the label */
+.qg-item {
+  height: 120px;
+  padding: 15px 13px; /* design: 18 / 16 minus the 3px stroke */
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+  color: var(--hud-panel);
+}
+.qg-item img {
+  display: block;
+  flex: none;
+}
+.qg-item span {
+  display: block;
+  text-box: trim-both cap alphabetic;
+}
+.qg-item b {
+  font-weight: inherit;
+  opacity: 0.6;
+}
+.qg-item.hud-box--dark {
+  color: var(--hud-paper);
+}
+.qg-item.is-selected,
+.qg-next:focus-visible {
+  outline: var(--hud-border) solid var(--hud-paper);
+  outline-offset: 3px;
+}
+
+/* ---- screen 2: teams selected */
+.qg-full {
+  position: absolute;
+  top: calc(95 / 800 * 100%);
+  width: calc(266.4 / 1400 * 100%);
+  height: calc(460 / 800 * 100%);
+}
+.qg-full[data-team='home'] {
+  left: calc(115.8 / 1400 * 100%);
+}
+.qg-full[data-team='away'] {
+  right: calc(116.8 / 1400 * 100%);
+}
+.qg-versus {
+  --qg-scale: 1;
+  position: absolute;
+  top: calc(318 / 800 * 100%);
+  left: 50%;
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  border: var(--hud-border) solid var(--hud-ink);
+  background: var(--hud-panel);
+  transform: translate(-50%, -50%);
+}
+.qg-versus-name {
+  padding: 20px 24px;
+  font-size: calc(36px * var(--qg-scale));
+  letter-spacing: 0.03em;
+}
+.qg-v {
+  padding: 0 16px;
+  border: 0;
+  font-size: 22px;
+}
+.qg-menu {
+  position: absolute;
+  top: calc(50% + 260px);
+  left: 50%;
+  width: min(960px, calc(100% - 48px));
+  display: flex;
+  gap: 20px;
+  transform: translate(-50%, -50%);
+}
+.qg-menu .qg-item {
+  flex: none;
+}
+.qg-menu .qg-item--wide {
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+}

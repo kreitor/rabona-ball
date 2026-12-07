@@ -16,10 +16,12 @@ import {
   type MatchEvent,
   type MatchState,
   type PlayerState,
+  type Team,
   type Vec3,
 } from '../shared';
 import { backPrintFont, BuiltPlayer, hudName, loadHomeKit, lookFor, type MyPlayer } from './player';
 import { displayName, modelFor, PlayerModelLibrary, PlayerRig, type CelebrationPose } from './players';
+import { buildSlot, slotName, SOLO_SLOT, type MatchTeam, type TeamSlot } from './teams';
 
 const B = CONFIG.ball;
 const P = CONFIG.player;
@@ -191,7 +193,8 @@ export class MatchView {
   private players: PlayerView[] = [];
   private playersFor: MatchState | null = null;
   private myPlayer: MyPlayerSlot | null = null;
-  private readonly library = new PlayerModelLibrary();
+  /** The teams picked in QUICK GAME (null: the CONFIG.teams packs). */
+  private teams: Record<Team, MatchTeam> | null = null;
   private readonly capsule = new THREE.CapsuleGeometry(P.radius, P.height - 2 * P.radius, 6, 16);
   private readonly noseGeometry = new THREE.BoxGeometry(0.18, 0.12, 0.3);
   /** Marker over the human-controlled player, and their shot-charge ring. */
@@ -204,7 +207,10 @@ export class MatchView {
   private readonly chargeLow = new THREE.Color(R.chargeColorLow);
   private readonly chargeHigh = new THREE.Color(R.chargeColorHigh);
 
-  constructor(private readonly scene: THREE.Scene) {
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly library: PlayerModelLibrary,
+  ) {
     this.ballMesh = new THREE.Mesh(
       new THREE.SphereGeometry(B.radius, 24, 16),
       new THREE.MeshStandardMaterial({ map: makeBallTexture(), roughness: 0.45 }),
@@ -273,8 +279,25 @@ export class MatchView {
   /** Display name of a player's model (for the HUD), once loaded. */
   playerName(state: MatchState, p: PlayerState): Promise<string> | null {
     if (this.myPlayer?.id === p.id) return Promise.resolve(hudName(this.myPlayer.settings));
+    const slot = this.slotOf(state, p);
+    if (slot) return slotName(slot, this.library);
     const id = modelFor(state.mode, p);
     return id ? this.library.load(id).then((m) => displayName(m.info)) : null;
+  }
+
+  /** Play with these teams (rebuilds the players' meshes). */
+  setTeams(teams: Record<Team, MatchTeam>): void {
+    this.teams = teams;
+    this.playersFor = null;
+  }
+
+  /** A player's place in their picked team (null when the CONFIG packs are in use). */
+  private slotOf(state: MatchState, p: PlayerState): TeamSlot | null {
+    const team = this.teams?.[p.team];
+    if (!team) return null;
+    const index =
+      state.mode === 'solo' ? SOLO_SLOT : p.team === 'home' ? p.id : p.id - CONFIG.formation.length;
+    return team.slots[index] ?? null;
   }
 
   /** Put My Player in this player's place (null: nobody). Rebuilds the squad's meshes. */
@@ -291,12 +314,15 @@ export class MatchView {
   private sourceFor(state: MatchState, p: PlayerState): ModelSource | null {
     const mine = this.myPlayer?.id === p.id ? this.myPlayer.settings : null;
     if (mine) {
+      const homeKit = this.teams?.home.kit;
       return () =>
-        Promise.all([loadHomeKit(CONFIG.teams.home.models[0]), backPrintFont()]).then(([kit]) => {
+        Promise.all([homeKit ?? loadHomeKit(CONFIG.teams.home.models[0]), backPrintFont()]).then(([kit]) => {
           const built = new BuiltPlayer(lookFor(mine, kit, p.role === 'keeper', p.number));
           return { object: built.root, dispose: () => built.dispose() };
         });
     }
+    const slot = this.slotOf(state, p);
+    if (slot) return () => buildSlot(this.teams![p.team], slot, p.role === 'keeper', this.library);
     const id = modelFor(state.mode, p);
     if (!id) return null;
     return () =>

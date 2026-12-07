@@ -35,8 +35,9 @@ shot, or winning a sliding tackle. A controlled ball can only be won back with a
 
 Passes and high passes go exactly where the arrows point (straight ahead with no arrows). Shots
 always go at the goal you attack: the arrows choose the spot (pointing at the goal follows that
-line; up/down picks that side), and a full-power shot can stray just wide of a post
-(`CONFIG.kick.shot`).
+line; up/down picks that side), and a full-power shot can stray just wide of a post. Power
+also sets the height: a light shot is a low drive, a full-power one arrives near the top of the
+goal, from any distance (`CONFIG.kick.shot`). Full power takes 0.72 s of holding A.
 
 ## Final whistle
 
@@ -86,7 +87,11 @@ it long. After 6 seconds it is kicked long automatically; the power bar shows th
 ## Main menu and modes
 
 The game opens on the main menu (arrows / D-pad, Enter / X / gamepad A; Esc / B goes back).
-**QUICK GAME** starts a match; **SETTINGS** picks the mode: **5v5** (keeper + 4 outfield a side,
+**QUICK GAME** opens team selection: pick your team (left) and the opponent (right) with the
+arrows. With the keyboard, left/right change the highlighted team and Enter moves on to the
+opponent, then NEXT. The next screen shows the two teams with **KICK OFF**, **MODE**,
+**SETTINGS**, **KITS** (the Customize screen) and **BACK**. The last pick is remembered.
+**SETTINGS** (also on the main menu) picks the mode: **5v5** (keeper + 4 outfield a side,
 everyone you aren't controlling run by a simple AI; your control follows the ball to the nearest
 home outfielder) or **Solo** (one player and a ball, for practice). ONLINE is not available yet.
 **QUIT TO MAIN MENU** on the pause screen comes back here.
@@ -119,8 +124,9 @@ SD Pinarejo and Atlético Miramar (`index.json` lists their ids). Each `team.jso
 (same fields as Kit Room's kit.json, so `kitFromTeamFile` reads it), a simple `logo.svg` and a
 squad of 5 in formation order (keeper, defender, defender, midfielder, forward) with names,
 numbers, nationality, faces and boots. Players are built at runtime with `lookForSquad` and
-`BuiltPlayer`, so a team needs no .glb files. They are not in matches yet: that comes with team
-selection. To see them, run `npm run dev` and open `/tools/teams.html`.
+`BuiltPlayer`, so a team needs no .glb files. They can be picked in QUICK GAME alongside
+CD Arenal and Real Altozano (`client/teams.ts`). To see every squad, run `npm run dev` and open
+`/tools/teams.html`.
 
 ## CI and demo deploys
 
@@ -133,6 +139,26 @@ selection. To see them, run `npm run dev` and open `/tools/teams.html`.
 
 `shared/` may not import `three` or anything from `client/`, touch browser globals,
 or use `Math.random` / `Date.now`, so the sim stays deterministic and can later run on a server.
+
+## Team manager (internal tool)
+
+Run `npm run dev` and open `/tools/team-manager.html`. It lists the teams in
+`public/assets/teams/` and lets you add, edit and delete teams and players:
+
+- **Team:** name, abbreviation (3 letters, shown on the HUD), team colour, and the folder id (fixed
+  once saved).
+- **Kit:** pattern, sleeves, names on the back, and the shirt, second, shorts, socks, number,
+  keeper-shirt and boots colours. New teams get a logo drawn from the kit colours and the
+  abbreviation; tick "Redraw the logo" to redo an existing one.
+- **Squad:** add, delete and reorder players. The first five play, in the order keeper, defender,
+  defender, midfielder, forward; the rest are reserves.
+- **Player:** details (first and last name, shirt name, number, position, nationality) and style
+  (boots, face presets, a random face, and every face option), with a live 3D preview.
+
+Save writes `<id>/team.json` (and `logo.svg`) and adds new teams to `index.json`; delete removes the
+folder. Warnings flag teams the game can't use (fewer than five players, no keeper first, repeated
+numbers). The saving API (`tools/team-admin-api.ts`) only exists on the dev server. CD Arenal and
+Real Altozano are Kit Room `.glb` packs, so they are made in Kit Room rather than here.
 
 ## Layout
 
@@ -148,6 +174,9 @@ or use `Math.random` / `Date.now`, so the sim stays deterministic and can later 
   - `input.ts`: keyboard + Gamepad API (standard mapping)
   - `hud.ts`: HUD overlay implemented from the Figma "GAME" frame and power bar states
   - `customize.ts`: the Customization / My Player screen and its 3D preview
+  - `quick-game.ts`: QUICK GAME team selection and the teams-selected screen
+  - `teams.ts`: every pickable team (the .glb pack teams and the team.json teams)
+  - `team-manager.ts`: the team manager tool (`tools/team-manager.html`, dev server only)
   - `player/`: My Player built at runtime (Kit Room's body, face builder and texture painter, ported)
 - `tools/kit-room.html`: Kit Room, the standalone tool that makes the player packs in `public/assets/players/`
 

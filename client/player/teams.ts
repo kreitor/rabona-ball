@@ -27,6 +27,8 @@ export interface TeamData extends TeamFile {
   name: string;
   /** Three letters for the HUD. */
   short: string;
+  /** Team colour for the HUD and menus (default: the kit's main colour). */
+  color?: string;
   /** Logo file next to team.json, plus the shape and symbol it was drawn from. */
   logo: { file: string; shape: string; symbol: string };
   kit: TeamFile['kit'] & { boots: string; nameOnBack: boolean };

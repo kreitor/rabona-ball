@@ -142,9 +142,15 @@ describe('controls: attacking', () => {
       run(s, press({ shoot: true }), CONFIG.kick.maxChargeTime * charge);
       const kick = run(s, NO_INPUT, SIM_DT).find((e) => e.type === 'kick');
       const power = kick?.type === 'kick' ? kick.power : 0;
-      for (let i = 0; i < 120 && s.ball.pos.x < CONFIG.field.length / 2; i++) stepMatch(s, NO_INPUT, SIM_DT);
+      for (let i = 0; i < 400 && s.ball.pos.x < CONFIG.field.length / 2; i++) stepMatch(s, NO_INPUT, SIM_DT);
       return { y: s.ball.pos.y, want: S.minHeight + (S.maxHeight - S.minHeight) * power ** S.heightCurve };
     };
+    // Full power goes in under the bar from anywhere, even the other goal line.
+    for (const from of [-14, -8, 0, 6, 11]) {
+      const { y } = heightAtGoal(1.1, from);
+      expect(y).toBeGreaterThan(1.3);
+      expect(y).toBeLessThan(CONFIG.field.goal.height - r);
+    }
     let last = -1;
     for (const charge of [0.15, 0.5, 0.8]) {
       for (const from of [4, 9]) {

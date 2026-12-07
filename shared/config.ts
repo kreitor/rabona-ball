@@ -96,7 +96,7 @@ export const CONFIG = {
     /** Ball must be lower than this to be kickable. */
     maxBallHeight: 1.0,
     /** Hold time on the shoot button to reach full shot power. */
-    maxChargeTime: 0.9,
+    maxChargeTime: 0.72,
     /** A pass/lob/shot requested slightly before the ball is in reach still fires within this window. */
     bufferTime: 0.15,
     /** Minimum time between kicks. */
@@ -127,12 +127,11 @@ export const CONFIG = {
       maxSpeed: 29,
       /**
        * Power also sets how high the shot is when it reaches the goal line: from minHeight (a
-       * low drive) to maxHeight at full power, along power^heightCurve. maxHeight is just over
-       * the bar, so a full-power shot can fly over, as it can stray wide. The lift needed for
-       * that height is worked out from the distance, capped at maxLiftDeg.
+       * low drive) to maxHeight at full power (under the 2 m bar), along power^heightCurve. The
+       * lift needed for that height is worked out from the distance, capped at maxLiftDeg.
        */
       minHeight: 0.15,
-      maxHeight: 2.1,
+      maxHeight: 1.65,
       heightCurve: 1.6,
       maxLiftDeg: 30,
     },

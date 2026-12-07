@@ -1,8 +1,8 @@
 import { CONFIG, type GameMode } from '../shared';
 
 export interface MainMenuActions {
-  /** QUICK GAME: start a match in the chosen mode. */
-  play(mode: GameMode): void;
+  /** QUICK GAME: team selection. */
+  play(): void;
   /** CUSTOMIZE: the My Player screen. */
   customize(): void;
 }
@@ -31,6 +31,8 @@ export class MainMenu {
   private selected = 0;
   private padPrev = new Set<string>();
   private open = true;
+  /** Opened from elsewhere (QUICK GAME's SETTINGS): BACK from settings returns there. */
+  private returnTo: (() => void) | null = null;
   mode: GameMode = loadMode();
 
   constructor(private readonly actions: MainMenuActions) {
@@ -50,7 +52,21 @@ export class MainMenu {
   show(): void {
     this.open = true;
     this.root.hidden = false;
+    this.returnTo = null;
     this.setView('home');
+  }
+
+  /** Open straight on SETTINGS; BACK there calls `onBack` instead of showing the menu. */
+  showSettings(onBack: () => void): void {
+    this.show();
+    this.returnTo = onBack;
+    this.setView('settings');
+  }
+
+  setMode(mode: GameMode): void {
+    this.mode = mode;
+    saveMode(mode);
+    this.showMode();
   }
 
   hide(): void {
@@ -80,7 +96,18 @@ export class MainMenu {
     if (fresh('left')) this.move(-1);
     if (fresh('right')) this.move(1);
     if (fresh('confirm')) this.activate(this.items()[this.selected]);
-    if (fresh('back')) this.setView('home');
+    if (fresh('back')) this.goBack();
+  }
+
+  /** BACK / Esc: from settings to the menu (or wherever settings was opened from). */
+  private goBack(): void {
+    if (this.view === 'settings' && this.returnTo) {
+      const done = this.returnTo;
+      this.returnTo = null;
+      this.hide();
+      return done();
+    }
+    this.setView('home');
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -92,14 +119,14 @@ export class MainMenu {
     if (step !== undefined) this.move(step);
     else if (e.repeat) return;
     else if (CONFIRM_KEYS.includes(e.code)) this.activate(this.items()[this.selected]);
-    else if (BACK_KEYS.includes(e.code)) this.setView('home');
+    else if (BACK_KEYS.includes(e.code)) this.goBack();
   }
 
   private activate(item: HTMLElement | undefined): void {
     if (!item || item.getAttribute('aria-disabled') === 'true') return;
     switch (item.dataset.action) {
       case 'play':
-        this.actions.play(this.mode);
+        this.actions.play();
         break;
       case 'customize':
         this.actions.customize();
@@ -108,12 +135,10 @@ export class MainMenu {
         this.setView('settings');
         break;
       case 'mode':
-        this.mode = this.mode === '5v5' ? 'solo' : '5v5';
-        saveMode(this.mode);
-        this.showMode();
+        this.setMode(this.mode === '5v5' ? 'solo' : '5v5');
         break;
       case 'back':
-        this.setView('home');
+        this.goBack();
         break;
     }
   }

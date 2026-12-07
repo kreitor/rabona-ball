@@ -77,18 +77,47 @@ export class Hud {
   /** Resolves the display name of a player (from their model's player.json). */
   nameOf: ((state: MatchState, p: PlayerState) => Promise<string> | null) | null = null;
 
+  /** Team abbreviations shown (the picked teams', see setTeams). */
+  private readonly abbr: Record<Team, string> = {
+    home: CONFIG.teams.home.abbr,
+    away: CONFIG.teams.away.abbr,
+  };
+
   constructor() {
     for (const src of Object.values(CARD_IMAGES)) new Image().src = src; // no flash on the first foul
     for (const team of TEAMS) {
       const cfg = CONFIG.teams[team];
-      for (const name of all(`.hud-team-name[data-team="${team}"]`)) {
-        (name.querySelector('.hud-team-abbr') ?? name).textContent = cfg.abbr;
-        name.style.setProperty('--team-color', cfg.color);
-      }
+      this.setTeam(team, cfg.abbr, cfg.color);
 
       const panel = el(`.hud-player[data-team="${team}"]`);
       el('.hud-player-number', panel).textContent = String(cfg.player.number);
       el('.hud-player-name', panel).textContent = cfg.player.name;
+    }
+  }
+
+  /** Show these teams on the scoreboards. */
+  setTeams(teams: Record<Team, { short: string; color: string }>): void {
+    for (const team of TEAMS) this.setTeam(team, teams[team].short, teams[team].color);
+  }
+
+  /** The opposition's player panel (bottom right): their number, and name once known. */
+  setAwayPlayer(number: number, name: Promise<string> | null): void {
+    const panel = el('.hud-player[data-team="away"]');
+    el('.hud-player-number', panel).textContent = String(number);
+    const label = el('.hud-player-name', panel);
+    label.textContent = '';
+    const token = ++this.awayToken;
+    name?.then((n) => {
+      if (this.awayToken === token) label.textContent = n;
+    });
+  }
+  private awayToken = 0;
+
+  private setTeam(team: Team, abbr: string, color: string): void {
+    this.abbr[team] = abbr;
+    for (const name of all(`.hud-team-name[data-team="${team}"]`)) {
+      (name.querySelector('.hud-team-abbr') ?? name).textContent = abbr;
+      name.style.setProperty('--team-color', color);
     }
   }
 
@@ -148,7 +177,7 @@ export class Hud {
     if (who !== this.last.who) {
       this.last.who = who;
       this.homeNumber.textContent = String(human.number);
-      this.homeName.textContent = state.mode === 'solo' ? CONFIG.teams.home.player.name.toUpperCase() : '';
+      this.homeName.textContent = '';
       // The model's player.json has the real name; show it once loaded (if still the same player).
       this.nameOf?.(state, human)?.then((name) => {
         if (this.last.who === who) this.homeName.textContent = name;
@@ -198,7 +227,7 @@ export class Hud {
     this.ref.card.hidden = e.card === null;
     if (e.card) this.ref.image.src = CARD_IMAGES[e.card];
     this.ref.number.textContent = String(offender.number);
-    this.ref.name.textContent = CONFIG.teams[offender.team].abbr; // until the model's name loads
+    this.ref.name.textContent = this.abbr[offender.team]; // until the player's name loads
     this.nameOf?.(state, offender)?.then((name) => {
       if (this.ref.token === token) this.ref.name.textContent = name;
     });

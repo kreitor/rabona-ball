@@ -11,6 +11,7 @@ import {
   type MatchState,
   type PlayerInput,
   type SetPiece,
+  type Team,
 } from '../shared';
 import { buildArena } from './arena';
 import { Sfx } from './audio';
@@ -21,6 +22,9 @@ import { InputManager } from './input';
 import { MainMenu } from './menu';
 import { PauseMenu } from './pause';
 import { loadMyPlayer, type MyPlayer } from './player';
+import { PlayerModelLibrary } from './players';
+import { QuickGame } from './quick-game';
+import { slotName, SOLO_SLOT, type MatchTeam } from './teams';
 import { captureSnapshot, createSnapshot, MatchView } from './view';
 
 const R = CONFIG.render;
@@ -53,7 +57,8 @@ sun.shadow.bias = -0.0005;
 scene.add(sun);
 
 buildArena(scene);
-const view = new MatchView(scene);
+const library = new PlayerModelLibrary();
+const view = new MatchView(scene, library);
 const cam = new BroadcastCamera(window.innerWidth / window.innerHeight);
 
 function resize(): void {
@@ -93,10 +98,19 @@ const SLOT = { GK: 0, DEF: 1, MID: 3, FWD: CONFIG.formation.length - 1 } as cons
  * usual one. Only shirt numbers change in the sim state, which the sim never reads.
  */
 function applyMyPlayer(s: MatchState): void {
+  for (const team of ['home', 'away'] as Team[]) {
+    const squad = s.players.filter((p) => p.team === team);
+    const picked = teams?.[team];
+    squad.forEach((p, i) => {
+      const slot = s.mode === 'solo' ? SOLO_SLOT : i;
+      p.number = picked
+        ? (picked.slots[slot]?.number ?? p.number)
+        : s.mode === 'solo'
+          ? CONFIG.teams[team].player.number
+          : CONFIG.teams[team].numbers[i];
+    });
+  }
   const home = s.players.filter((p) => p.team === 'home');
-  home.forEach(
-    (p, i) => (p.number = s.mode === 'solo' ? CONFIG.teams.home.player.number : CONFIG.teams.home.numbers[i]),
-  );
   myPlayerId = null;
   if (myPlayer) {
     const me = s.mode === 'solo' ? home[0] : (home[SLOT[myPlayer.player.pos]] ?? home[home.length - 1]);
@@ -123,25 +137,52 @@ window.addEventListener('keydown', (e) => {
   view.celebrate(myPlayerId, myPlayer.style.celebration);
 });
 
-const customize = new CustomizeMenu((mp) => {
-  myPlayer = mp;
-  applyMyPlayer(state);
-});
+const customize = new CustomizeMenu(
+  (mp) => {
+    myPlayer = mp;
+    applyMyPlayer(state);
+  },
+  () => (quickGame.isPicking ? quickGame.pickedTeam('home')?.kit : teams?.home.kit) ?? null,
+);
 
 // ---------------------------------------------------------------- main menu
 const menu = new MainMenu({
-  play: startMatch,
+  play: () => {
+    menu.hide();
+    quickGame.show();
+  },
   customize: () => {
     menu.hide();
     customize.show(() => menu.show());
   },
 });
+
+/** The teams picked in QUICK GAME (null until the first one: the CONFIG.teams packs). */
+let teams: Record<Team, MatchTeam> | null = null;
+const quickGame = new QuickGame(
+  {
+    kickOff: (picked) => {
+      teams = picked;
+      view.setTeams(picked);
+      hud.setTeams(picked);
+      const featured = picked.away.slots[SOLO_SLOT];
+      hud.setAwayPlayer(featured.number, slotName(featured, library));
+      startMatch(menu.mode);
+    },
+    back: () => menu.show(),
+    settings: (onBack) => menu.showSettings(onBack),
+    kits: (onBack) => customize.show(onBack),
+    mode: () => menu.mode,
+    setMode: (mode) => menu.setMode(mode),
+  },
+  library,
+);
 const input = new InputManager();
 let state = createMatch(menu.mode);
 const prev = captureSnapshot(state, createSnapshot());
 applyMyPlayer(state);
 
-/** QUICK GAME: a fresh match in the chosen mode ('5v5', or 'solo': one player and a ball). */
+/** KICK OFF: a fresh match in the chosen mode ('5v5', or 'solo': one player and a ball). */
 function startMatch(mode: GameMode): void {
   state = createMatch(mode);
   applyMyPlayer(state);
@@ -165,7 +206,7 @@ const pause = new PauseMenu({
     pause.hide();
     menu.show();
   },
-  canOpen: () => !menu.isOpen && !customize.isOpen,
+  canOpen: () => !menu.isOpen && !customize.isOpen && !quickGame.isOpen,
 });
 
 function resume(): void {
@@ -189,8 +230,9 @@ function frame(now: number): void {
   accumulator += frameDt;
 
   menu.pollGamepad();
+  quickGame.pollGamepad();
   pause.pollGamepad();
-  if (pause.isOpen || menu.isOpen || customize.isOpen) {
+  if (pause.isOpen || menu.isOpen || customize.isOpen || quickGame.isOpen) {
     // Frozen: show the latest state, no catch-up when play resumes.
     accumulator = 0;
     captureSnapshot(state, prev);
@@ -219,7 +261,8 @@ function frame(now: number): void {
   cam.update(view.ballRenderPos, state.ball.vel, frameDt, humanTakingSetPiece(state) ? state.setPiece : null);
   hud.update(state);
 
-  if (!menu.isOpen && !customize.isOpen) renderer.render(scene, cam.camera); // these cover the whole screen
+  // These cover the whole screen.
+  if (!menu.isOpen && !customize.isOpen && !quickGame.isOpen) renderer.render(scene, cam.camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
