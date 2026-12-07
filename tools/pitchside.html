@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rabona Ball: Pitchside</title>
+    <style>
+      @font-face {
+        font-family: 'BBH Bogle';
+        src: url('/client/fonts/BBHBogle-Regular.woff2') format('woff2');
+      }
+      :root {
+        --bg: #0a0c11;
+        --card: #11151c;
+        --field: rgba(32, 42, 53, 0.3);
+        --field-line: #1e2130;
+        --ink: #202a35;
+        --warn: #f4c430;
+        --danger: #ff6b6b;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: #fff;
+        font-family: 'BBH Bogle', sans-serif;
+        text-transform: uppercase;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+        text-transform: inherit;
+        letter-spacing: inherit;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        background: none;
+        padding: 0;
+      }
+      button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        font-weight: 400;
+      }
+      img {
+        display: block;
+      }
+      .empty {
+        opacity: 0.6;
+        padding: 40px 24px;
+      }
+
+      /* Buttons (Figma "ITEM"): white CTA, outline, and the plain icon button. */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        height: 44px;
+        padding: 0 20px 0 12px;
+        font-size: 18px;
+        letter-spacing: 0.72px;
+        white-space: nowrap;
+      }
+      .btn img {
+        width: 24px;
+        height: 24px;
+      }
+      .btn-white {
+        background: #fff;
+        color: var(--ink);
+      }
+      .btn-outline {
+        border: 3px solid rgba(255, 255, 255, 0.24);
+        color: #fff;
+      }
+      .btn-outline:hover:not(:disabled) {
+        border-color: rgba(255, 255, 255, 0.5);
+      }
+      .btn-white:hover:not(:disabled) {
+        background: #e6e6e6;
+      }
+      .btn-small {
+        height: 32px;
+        padding: 0 10px;
+        gap: 6px;
+        font-size: 14px;
+        border-width: 2px;
+      }
+      .btn-small img {
+        width: 18px;
+        height: 18px;
+      }
+
+      /* ---------------------------------------------------- screen 1: the list */
+      .tm-list {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 24px;
+        padding: 24px;
+      }
+      .tm-list-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 640px;
+        max-width: 100%;
+        height: 44px;
+      }
+      .tm-list-head {
+        height: auto;
+        padding-top: 12px;
+      }
+      .ps-head {
+        width: 640px;
+        max-width: 100%;
+      }
+      .ps-brand {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 20px;
+      }
+      .ps-brand h1 {
+        font-size: 32px;
+        line-height: 0.75;
+        letter-spacing: 1.28px;
+      }
+      /* The wordmark's SVG is drawn slightly larger than its 94 × 20 slot (stroke outside). */
+      .ps-wordmark {
+        position: relative;
+        width: 94.022px;
+        height: 20px;
+      }
+      .ps-wordmark img {
+        position: absolute;
+        top: -0.78px;
+        left: -0.78px;
+      }
+      .ps-tabs {
+        display: flex;
+        gap: 8px;
+        width: 240px;
+        padding: 8px;
+        background: var(--field);
+        border: 3px solid var(--field-line);
+      }
+      .ps-tabs button {
+        flex: 1;
+        height: 44px;
+        font-size: 18px;
+        letter-spacing: 0.72px;
+        opacity: 0.7;
+      }
+      .ps-tabs button:hover {
+        opacity: 1;
+      }
+      .ps-tabs button.is-on {
+        background: #fff;
+        color: var(--ink);
+        opacity: 1;
+      }
+      .ps-players {
+        gap: 24px;
+      }
+      .ps-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .ps-group h2 {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 4px 8px;
+        font-size: 18px;
+        letter-spacing: 0.72px;
+      }
+      .ps-group h2 img {
+        width: 28px;
+        height: 28px;
+      }
+      .ps-group h2 span {
+        margin-left: auto;
+        font-size: 14px;
+        opacity: 0.5;
+      }
+      .ps-player-card {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 8px 4px 8px 8px;
+        background: var(--card);
+        cursor: pointer;
+        outline: none;
+      }
+      .ps-player-card:hover,
+      .ps-player-card:focus-visible {
+        background: #161b24;
+      }
+      .ps-player-card canvas {
+        width: 64px;
+        height: 64px;
+        flex: none;
+      }
+      .ps-player-card .num {
+        width: 36px;
+        font-size: 24px;
+        letter-spacing: 0.96px;
+        opacity: 0.6;
+        text-align: right;
+      }
+      .ps-pc-name {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .ps-pc-name b {
+        font-weight: 400;
+        font-size: 24px;
+        line-height: 0.8;
+        letter-spacing: 0.96px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ps-pc-name span {
+        font-size: 14px;
+        letter-spacing: 0.7px;
+        opacity: 0.6;
+      }
+      .ps-player-card .tm-menu {
+        top: 52px;
+      }
+      .tm-cards {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: 640px;
+        max-width: 100%;
+      }
+      .tm-card {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        padding: 12px;
+        background: var(--card);
+        cursor: pointer;
+        outline: none;
+      }
+      .tm-card:hover,
+      .tm-card:focus-visible {
+        background: #161b24;
+      }
+      .tm-card-clip {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .tm-card-details {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .tm-card-logo {
+        width: 100px;
+        height: 100px;
+        flex: none;
+      }
+      .tm-card-name {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        white-space: nowrap;
+      }
+      .tm-card-name b {
+        font-weight: 400;
+        font-size: 36px;
+        line-height: 0.75;
+        letter-spacing: 1.44px;
+      }
+      .tm-card-name span {
+        font-size: 24px;
+        line-height: 0.75;
+        letter-spacing: 0.96px;
+        opacity: 0.6;
+      }
+      .tm-card-name small {
+        font-size: 14px;
+        color: var(--warn);
+        letter-spacing: 0.7px;
+      }
+      /* The team's forward, chest up (Figma "TEAM KIT A"). */
+      .tm-card-player {
+        position: absolute;
+        top: 0;
+        left: 347px;
+        width: 260px;
+        height: 124px;
+      }
+      .tm-more {
+        position: relative;
+        padding: 12px;
+      }
+      .tm-more img {
+        width: 24px;
+        height: 24px;
+      }
+      .tm-menu {
+        position: absolute;
+        z-index: 2;
+        top: 56px;
+        right: 12px;
+        display: flex;
+        flex-direction: column;
+        min-width: 180px;
+        padding: 6px;
+        background: #1a202b;
+        border: 2px solid var(--field-line);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+        cursor: default;
+      }
+      .tm-menu button {
+        padding: 12px;
+        text-align: left;
+        font-size: 16px;
+        letter-spacing: 0.64px;
+      }
+      .tm-menu button:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .tm-menu .danger {
+        color: var(--danger);
+      }
+
+      /* ---------------------------------------------------- screen 2: one team */
+      .tm-edit {
+        display: flex;
+        align-items: flex-start;
+        min-height: 100vh;
+      }
+      .tm-left {
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+        width: 700px;
+        flex: none;
+        padding: 24px;
+      }
+      .tm-crumbs {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        height: 44px;
+        font-size: 24px;
+        letter-spacing: 0.96px;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .tm-crumbs .dim {
+        opacity: 0.5;
+      }
+      .tm-crumbs button.dim:hover {
+        opacity: 0.8;
+      }
+      .tm-crumb-team {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .tm-crumb-team img {
+        width: 32px;
+        height: 32px;
+        flex: none;
+      }
+      .tm-crumb-team span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tm-warnings {
+        margin: -16px 0 0;
+        padding: 10px 14px 10px 30px;
+        border: 2px solid var(--warn);
+        color: var(--warn);
+        font-size: 14px;
+        letter-spacing: 0.56px;
+        line-height: 1.5;
+      }
+      .tm-warnings:empty {
+        display: none;
+      }
+      .tm-group {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .tm-divider {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 4px 8px;
+      }
+      .tm-divider img {
+        width: 24px;
+        height: 24px;
+      }
+      .tm-divider h2 {
+        font-size: 18px;
+        letter-spacing: 2.52px;
+        opacity: 0.65;
+      }
+      .tm-divider i {
+        flex: 1;
+        height: 1px;
+        background: rgba(255, 255, 255, 0.2);
+      }
+      .tm-row {
+        display: flex;
+        gap: 4px;
+      }
+      .tm-row > * {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      .tm-field {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 16px;
+        padding: 8px;
+      }
+      .tm-label {
+        font-size: 14px;
+        letter-spacing: 0.7px;
+      }
+      .tm-input {
+        width: 100%;
+        height: 44px;
+        padding: 0 12px;
+        background: var(--field);
+        border: 3px solid var(--field-line);
+        border-radius: 0;
+        font-size: 18px;
+        letter-spacing: 0.72px;
+        outline: none;
+      }
+      .tm-input:focus {
+        border-color: rgba(255, 255, 255, 0.4);
+      }
+      .tm-input[readonly] {
+        opacity: 0.6;
+      }
+      select.tm-input {
+        appearance: none;
+        cursor: pointer;
+        padding-right: 36px;
+        background:
+          url('/client/icons/arrow-down-s-fill.svg') no-repeat right 8px center / 24px 24px,
+          var(--field);
+      }
+      select.tm-input option {
+        background: #1a202b;
+      }
+      .tm-swatches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px 12px;
+      }
+      /* Figma "color option": a colour pill with a ▾; the colour input fills it, invisible. */
+      .tm-swatch {
+        position: relative;
+        display: flex;
+        justify-content: flex-end;
+        width: 52px;
+        padding: 0 3px;
+        border-radius: 99px;
+        background: var(--c);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+        cursor: pointer;
+      }
+      .tm-swatch img {
+        width: 24px;
+        height: 24px;
+      }
+      .tm-swatch input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .tm-identity {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .tm-identity-left {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        width: 216px;
+      }
+      .tm-identity-left .tm-field {
+        gap: 20px;
+        width: 100%;
+      }
+      .tm-logo-preview {
+        width: 180px;
+        height: 180px;
+      }
+      .tm-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 20px;
+        background: var(--card);
+      }
+      .tm-panel.is-on {
+        box-shadow: inset 3px 0 0 #fff;
+      }
+      .tm-panel-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 18px;
+        letter-spacing: 2.52px;
+      }
+      .tm-panel-title h3 {
+        opacity: 0.65;
+      }
+      .tm-grid3,
+      .tm-grid5 {
+        display: grid;
+        gap: 16px;
+      }
+      .tm-grid3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .tm-grid5 {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+      .tm-grid3 .tm-field,
+      .tm-grid5 .tm-field {
+        gap: 20px;
+        padding: 8px 0;
+      }
+
+      /* Players (not in the Figma design: same parts as the rest). */
+      .tm-players {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .tm-player {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 8px 12px 8px 8px;
+        background: var(--card);
+        cursor: pointer;
+        font-size: 16px;
+        letter-spacing: 0.64px;
+      }
+      .tm-player.is-on {
+        box-shadow: inset 3px 0 0 #fff;
+        background: #161b24;
+      }
+      .tm-player canvas {
+        width: 40px;
+        height: 40px;
+        flex: none;
+      }
+      .tm-player .num {
+        width: 28px;
+        opacity: 0.6;
+        text-align: right;
+      }
+      .tm-player .name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tm-player .pos {
+        width: 44px;
+        opacity: 0.6;
+      }
+      .tm-player .reserve {
+        font-size: 12px;
+        opacity: 0.5;
+      }
+      .tm-player .tools {
+        display: flex;
+        gap: 4px;
+      }
+      .tm-player .tools button {
+        width: 30px;
+        height: 30px;
+        border: 2px solid var(--field-line);
+        font-size: 14px;
+      }
+      .tm-player .tools button:hover:not(:disabled) {
+        border-color: rgba(255, 255, 255, 0.4);
+      }
+      .tm-player .tools .danger {
+        color: var(--danger);
+      }
+      .tm-note {
+        padding: 0 8px;
+        font-size: 13px;
+        letter-spacing: 0.52px;
+        opacity: 0.5;
+        text-transform: none;
+        font-family: system-ui, sans-serif;
+      }
+      .tm-options {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .tm-opt {
+        border: 3px solid transparent;
+        background: var(--bg);
+        line-height: 0;
+      }
+      .tm-opt canvas {
+        width: 56px;
+        height: 56px;
+      }
+      .tm-opt.is-on {
+        border-color: #fff;
+      }
+      .tm-dot {
+        width: 34px;
+        height: 24px;
+        border: 3px solid transparent;
+        border-radius: 12px;
+        background: var(--c);
+      }
+      .tm-dot.is-on {
+        border-color: #fff;
+        box-shadow: inset 0 0 0 2px var(--bg);
+      }
+      .tm-sub {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 14px;
+        letter-spacing: 0.7px;
+      }
+
+      /* The right half: the kit preview over the menu background. */
+      .tm-right {
+        position: sticky;
+        top: 0;
+        flex: 1;
+        min-width: 0;
+        height: 100vh;
+        overflow: hidden;
+        background: url('/client/images/menu-bg.png') center / cover;
+      }
+      .tm-right::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.26);
+        backdrop-filter: blur(20px);
+      }
+      #preview {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+        touch-action: none;
+      }
+      .tm-actions {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 24px;
+        backdrop-filter: blur(7px);
+      }
+      .tm-status {
+        flex: 1;
+        text-align: right;
+        font-size: 14px;
+        letter-spacing: 0.7px;
+        opacity: 0.7;
+      }
+      .tm-status.dirty {
+        color: var(--warn);
+        opacity: 1;
+      }
+      .tm-preview-bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 24px;
+        font-size: 14px;
+        letter-spacing: 0.7px;
+      }
+      .tm-tabs {
+        display: flex;
+        gap: 8px;
+      }
+      .tm-tabs button {
+        height: 36px;
+        padding: 0 14px;
+        border: 3px solid rgba(255, 255, 255, 0.24);
+        font-size: 14px;
+        letter-spacing: 0.7px;
+      }
+      .tm-tabs button.is-on {
+        background: #fff;
+        border-color: #fff;
+        color: var(--ink);
+      }
+      .tm-preview-bar small {
+        opacity: 0.6;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"><p class="empty">Loading teams…</p></div>
+    <script type="module" src="/client/pitchside.ts"></script>
+  </body>
+</html>

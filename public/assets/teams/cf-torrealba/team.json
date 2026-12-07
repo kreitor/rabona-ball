@@ -6,18 +6,18 @@
   "short": "TRB",
   "logo": {
     "file": "logo.svg",
-    "shape": "shield",
+    "shape": "custom",
     "symbol": "tower"
   },
   "kit": {
     "pattern": "sash",
-    "main": "#ece5d1",
-    "second": "#2f6b34",
+    "main": "#eee5cf",
+    "second": "#066d2c",
     "sleeves": "main",
-    "shorts": "#2f6b34",
-    "socks": "#ece5d1",
+    "shorts": "#066d2c",
+    "socks": "#eee5cf",
     "boots": "#1d1d1d",
-    "number": "#2f6b34",
+    "number": "#066d2c",
     "keeper": "#2b2b2b",
     "nameOnBack": true
   },
@@ -127,5 +127,8 @@
       },
       "boots": 0
     }
-  ]
+  ],
+  "color": "#066d2c",
+  "color2": "#eee5cf",
+  "color3": "#d19f00"
 }

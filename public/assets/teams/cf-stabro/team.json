@@ -1,0 +1,173 @@
+{
+  "format": "rabona-team",
+  "version": 1,
+  "id": "cf-stabro",
+  "name": "CF Stabro",
+  "short": "STB",
+  "color": "#a7c686",
+  "color2": "#3d6868",
+  "color3": "#132d2d",
+  "logo": {
+    "file": "logo.svg",
+    "shape": "custom",
+    "symbol": "initials"
+  },
+  "kit": {
+    "pattern": "hoops",
+    "main": "#a7c686",
+    "second": "#3d6868",
+    "sleeves": "main",
+    "shorts": "#132d2d",
+    "socks": "#a7c686",
+    "boots": "#1d1d1d",
+    "number": "#132d2d",
+    "keeper": "#f4c430",
+    "nameOnBack": true
+  },
+  "away": {
+    "pattern": "plain",
+    "main": "#132d2d",
+    "second": "#a7c686",
+    "sleeves": "main",
+    "shorts": "#132d2d",
+    "socks": "#132d2d",
+    "number": "#a7c686"
+  },
+  "goalie": {
+    "pattern": "plain",
+    "main": "#f4c430",
+    "second": "#b88f0f",
+    "sleeves": "main",
+    "shorts": "#132d2d",
+    "socks": "#f4c430",
+    "number": "#111111"
+  },
+  "squad": [
+    {
+      "first": "Iker",
+      "last": "Salcedo",
+      "shirtName": "",
+      "num": 1,
+      "pos": "GK",
+      "nationality": "Spain",
+      "face": {
+        "skin": 1,
+        "hair": 3,
+        "hc": 1,
+        "eyes": 0,
+        "ec": 2,
+        "brows": 1,
+        "nose": 2,
+        "mouth": 0,
+        "beard": 0,
+        "head": 2
+      },
+      "boots": 3
+    },
+    {
+      "first": "Marcos",
+      "last": "Rivas",
+      "shirtName": "",
+      "num": 5,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 3,
+        "hair": 1,
+        "hc": 0,
+        "eyes": 2,
+        "ec": 0,
+        "brows": 2,
+        "nose": 1,
+        "mouth": 1,
+        "beard": 2,
+        "head": 0
+      },
+      "boots": 0
+    },
+    {
+      "first": "Hugo",
+      "last": "Ferrer",
+      "shirtName": "",
+      "num": 2,
+      "pos": "DEF",
+      "nationality": "Spain",
+      "face": {
+        "skin": 0,
+        "hair": 5,
+        "hc": 3,
+        "eyes": 1,
+        "ec": 4,
+        "brows": 0,
+        "nose": 3,
+        "mouth": 2,
+        "beard": 0,
+        "head": 1
+      },
+      "boots": 1
+    },
+    {
+      "first": "Dani",
+      "last": "Quintero",
+      "shirtName": "",
+      "num": 8,
+      "pos": "MID",
+      "nationality": "Spain",
+      "face": {
+        "skin": 4,
+        "hair": 6,
+        "hc": 0,
+        "eyes": 3,
+        "ec": 1,
+        "brows": 3,
+        "nose": 0,
+        "mouth": 3,
+        "beard": 3,
+        "head": 3
+      },
+      "boots": 2
+    },
+    {
+      "first": "Álex",
+      "last": "Montoya",
+      "shirtName": "",
+      "num": 11,
+      "pos": "FWD",
+      "nationality": "Spain",
+      "face": {
+        "skin": 2,
+        "hair": 2,
+        "hc": 2,
+        "eyes": 1,
+        "ec": 3,
+        "brows": 1,
+        "nose": 2,
+        "mouth": 1,
+        "beard": 4,
+        "head": 2
+      },
+      "boots": 4
+    },
+    {
+      "first": "Pablo",
+      "last": "Cuesta",
+      "shirtName": "",
+      "num": 14,
+      "pos": "MID",
+      "nationality": "Spain",
+      "face": {
+        "skin": 5,
+        "hair": 0,
+        "hc": 5,
+        "eyes": 2,
+        "ec": 5,
+        "brows": 2,
+        "nose": 3,
+        "mouth": 0,
+        "beard": 1,
+        "head": 0
+      },
+      "boots": 0
+    }
+  ]
+}

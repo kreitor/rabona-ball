@@ -6,18 +6,18 @@
   "short": "MSL",
   "logo": {
     "file": "logo.svg",
-    "shape": "shield",
+    "shape": "custom",
     "symbol": "sun"
   },
   "kit": {
     "pattern": "plain",
-    "main": "#f28c28",
-    "second": "#0b2a5b",
+    "main": "#ff8500",
+    "second": "#002b5e",
     "sleeves": "main",
-    "shorts": "#0b2a5b",
-    "socks": "#f28c28",
+    "shorts": "#002b5e",
+    "socks": "#ff8500",
     "boots": "#1d1d1d",
-    "number": "#0b2a5b",
+    "number": "#002b5e",
     "keeper": "#7fb3e6",
     "nameOnBack": true
   },
@@ -127,5 +127,8 @@
       },
       "boots": 2
     }
-  ]
+  ],
+  "color": "#ff8500",
+  "color2": "#002b5e",
+  "color3": "#dacdac"
 }

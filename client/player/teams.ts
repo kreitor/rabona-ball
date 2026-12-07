@@ -27,9 +27,16 @@ export interface TeamData extends TeamFile {
   name: string;
   /** Three letters for the HUD. */
   short: string;
-  /** Team colour for the HUD and menus (default: the kit's main colour). */
+  /** Team colour for the HUD and menus, and the logo's fill (default: the kit's main colour). */
   color?: string;
-  /** Logo file next to team.json, plus the shape and symbol it was drawn from. */
+  /** Second team colour: the logo's outline and symbol (default: the kit's second colour). */
+  color2?: string;
+  /** Third team colour (accents). */
+  color3?: string;
+  /**
+   * Logo file next to team.json, plus the shape and symbol it was drawn from (shape "custom": a
+   * hand-made logo, e.g. from the Figma team sheets, that Pitchside never redraws).
+   */
   logo: { file: string; shape: string; symbol: string };
   kit: TeamFile['kit'] & { boots: string; nameOnBack: boolean };
   squad: SquadPlayer[];

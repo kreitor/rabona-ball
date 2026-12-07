@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><title>Racing Montesol</title><g fill="#f28c28" stroke="#0b2a5b" stroke-width="6" stroke-linejoin="round"><path d="M64 8 L114 22 V62 C114 92 92 110 64 120 C36 110 14 92 14 62 V22 Z"/></g><circle cx="64" cy="62" r="17" fill="#0b2a5b"/><rect x="61" y="28" width="6" height="12" rx="3" fill="#0b2a5b" transform="rotate(0 64 62)"/><rect x="61" y="28" width="6" height="12" rx="3" fill="#0b2a5b" transform="rotate(45 64 62)"/><rect x="61" y="28" width="6" height="12" rx="3" fill="#0b2a5b" transform="rotate(90 64 62)"/><rect x="61" y="28" width="6" height="12" rx="3" fill="#0b2a5b" transform="rotate(135 64 62)"/><rect x="61" y="28" width="6" height="12" rx="3" fill="#0b2a5b" transform="rotate(180 64 62)"/><rect x="61" y="28" width="6" height="12" rx="3" fill="#0b2a5b" transform="rotate(225 64 62)"/><rect x="61" y="28" width="6" height="12" rx="3" fill="#0b2a5b" transform="rotate(270 64 62)"/><rect x="61" y="28" width="6" height="12" rx="3" fill="#0b2a5b" transform="rotate(315 64 62)"/></svg>
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="logo_udvaldeluz">
+<g id="Vector">
+<use xlink:href="#stroke0_0_4" fill="#FF8500"/>
+<mask id="stroke1_0_4" fill="white">
+<use xlink:href="#stroke0_0_4"/>
+</mask>
+<path d="M24.0646 19.9679L60 12L95.9353 19.9679C97.9365 20.4116 99.36 22.1824 99.36 24.2277V67.8061C99.36 76.56 94.9753 84.7348 87.6753 89.5907L60 108L32.3247 89.5907C25.0248 84.7348 20.64 76.56 20.64 67.8061V24.2277C20.64 22.1824 22.0637 20.4116 24.0646 19.9679Z" stroke-width="12" stroke="#002B5E" mask="url(#stroke1_0_4)"/>
+</g>
+<path id="Vector_2" d="M73.6364 63.5C73.6364 55.9688 67.5311 49.8636 60 49.8636C52.4688 49.8636 46.3636 55.9688 46.3636 63.5H73.6364ZM62.2727 38.5H57.7273V45.3182H62.2727V38.5ZM43.9294 44.2153L40.7153 47.4294L45.5365 52.2506L48.7506 49.0365L43.9294 44.2153ZM79.2848 47.4294L76.0707 44.2153L71.2493 49.0365L74.4636 52.2506L79.2848 47.4294ZM78.1818 63.7727H85V59.2273H78.1818V63.7727ZM41.8182 63.7727V59.2273H35V63.7727H41.8182Z" fill-rule="evenodd" clip-rule="evenodd" fill="#002B5E"/>
+</g>
+<defs>
+<path id="stroke0_0_4" d="M24.0646 19.9679L60 12L95.9353 19.9679C97.9365 20.4116 99.36 22.1824 99.36 24.2277V67.8061C99.36 76.56 94.9753 84.7348 87.6753 89.5907L60 108L32.3247 89.5907C25.0248 84.7348 20.64 76.56 20.64 67.8061V24.2277C20.64 22.1824 22.0637 20.4116 24.0646 19.9679Z"/>
+</defs>
+</svg>

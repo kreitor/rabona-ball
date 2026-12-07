@@ -1,22 +1,22 @@
 /**
- * Dev-server API for the team manager (tools/team-manager.html). Only active under `npm run dev`;
+ * Dev-server API for Pitchside (tools/pitchside.html), the teams and players tool. Only active under `npm run dev`;
  * it reads and writes the files the game loads:
  *
- *   GET    /__team-admin/teams       every team in public/assets/teams (index.json order)
- *   GET    /__team-admin/teams/:id/logo.svg   a team's logo, read from disk (new files may not be
+ *   GET    /__pitchside/teams       every team in public/assets/teams (index.json order)
+ *   GET    /__pitchside/teams/:id/logo.svg   a team's logo, read from disk (new files may not be
  *                                             in Vite's public file list yet)
- *   PUT    /__team-admin/teams/:id   write <id>/team.json (and logo.svg if sent); adds new ids to index.json
- *   DELETE /__team-admin/teams/:id   remove <id>/ and its index.json entry
+ *   PUT    /__pitchside/teams/:id   write <id>/team.json (and logo.svg if sent); adds new ids to index.json
+ *   DELETE /__pitchside/teams/:id   remove <id>/ and its index.json entry
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 
-const PREFIX = '/__team-admin/teams';
+const PREFIX = '/__pitchside/teams';
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export function teamAdminApi(root: string): Plugin {
+export function pitchsideApi(root: string): Plugin {
   const dir = path.join(root, 'public/assets/teams');
   const indexFile = path.join(dir, 'index.json');
 
@@ -44,7 +44,7 @@ export function teamAdminApi(root: string): Plugin {
     });
 
   return {
-    name: 'rabona-team-admin',
+    name: 'rabona-pitchside',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use(PREFIX, async (req, res) => {

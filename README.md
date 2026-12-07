@@ -140,24 +140,42 @@ CD Arenal and Real Altozano (`client/teams.ts`). To see every squad, run `npm ru
 `shared/` may not import `three` or anything from `client/`, touch browser globals,
 or use `Math.random` / `Date.now`, so the sim stays deterministic and can later run on a server.
 
-## Team manager (internal tool)
+## Pitchside (internal tool)
 
-Run `npm run dev` and open `/tools/team-manager.html`. It lists the teams in
-`public/assets/teams/` and lets you add, edit and delete teams and players:
+Pitchside is the teams and players tool. Run `npm run dev` and open `/tools/pitchside.html`. It
+has two tabs:
 
-- **Team:** name, abbreviation (3 letters, shown on the HUD), team colour, and the folder id (fixed
-  once saved).
-- **Kit:** pattern, sleeves, names on the back, and the shirt, second, shorts, socks, number,
-  keeper-shirt and boots colours. New teams get a logo drawn from the kit colours and the
-  abbreviation; tick "Redraw the logo" to redo an existing one.
-- **Squad:** add, delete and reorder players. The first five play, in the order keeper, defender,
-  defender, midfielder, forward; the rest are reserves.
-- **Player:** details (first and last name, shirt name, number, position, nationality) and style
-  (boots, face presets, a random face, and every face option), with a live 3D preview.
+- **Teams:** every team in `public/assets/teams/` (logo, name, abbreviation and the team's forward
+  in the home kit). Click a team to edit it, use **Add new** for a new one, and the ⋮ menu to
+  edit, duplicate or delete.
+- **Players:** every player, team by team. Click a player to edit them, use **Add new** for a new
+  player, and the ⋮ menu to edit or delete.
+
+The team editor:
+
+- **Details:** name, abbreviation (3 letters, shown on the HUD) and the folder id (fixed once
+  saved).
+- **Identity:** the three team colours (the first is the HUD colour), the logo shape and symbol.
+  The standard teams use the logos from the Figma team sheets (shape "Custom"), which Pitchside
+  never redraws. Pick a shape to switch to a drawn logo, which updates live and is written on save.
+- **Kit:** the home, away and goalie kits: pattern, sleeves and the shirt, second, shorts, socks
+  and number colours (and names on the back). The away team wears its away kit when its home shirt
+  looks too much like the home team's; keepers wear the goalie kit.
+- **Squad:** the order (the first five play: keeper, defender, defender, midfielder, forward; the
+  rest are reserves), removing players and adding new ones. Click a player to open them in the
+  player editor.
+
+The player editor: details (first and last name, shirt name, number, position, nationality and
+team; a new team moves them there on save) and style (boots, face presets, a random face and every
+face option).
+
+In both editors, the 3D preview on the right shows the player in the kit you're editing (or pick
+Home, Away or Goalie under it); drag to turn. **Undo** steps back through your changes, and
+**Save** (or Cmd/Ctrl+S) writes the files.
 
 Save writes `<id>/team.json` (and `logo.svg`) and adds new teams to `index.json`; delete removes the
 folder. Warnings flag teams the game can't use (fewer than five players, no keeper first, repeated
-numbers). The saving API (`tools/team-admin-api.ts`) only exists on the dev server. CD Arenal and
+numbers). The saving API (`tools/pitchside-api.ts`) only exists on the dev server. CD Arenal and
 Real Altozano are Kit Room `.glb` packs, so they are made in Kit Room rather than here.
 
 ## Layout
@@ -176,7 +194,7 @@ Real Altozano are Kit Room `.glb` packs, so they are made in Kit Room rather tha
   - `customize.ts`: the Customization / My Player screen and its 3D preview
   - `quick-game.ts`: QUICK GAME team selection and the teams-selected screen
   - `teams.ts`: every pickable team (the .glb pack teams and the team.json teams)
-  - `team-manager.ts`: the team manager tool (`tools/team-manager.html`, dev server only)
+  - `pitchside.ts`: Pitchside, the teams and players tool (`tools/pitchside.html`, dev server only)
   - `player/`: My Player built at runtime (Kit Room's body, face builder and texture painter, ported)
 - `tools/kit-room.html`: Kit Room, the standalone tool that makes the player packs in `public/assets/players/`
 

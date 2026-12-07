@@ -7,7 +7,14 @@ import { keeperKit, kitFromTeamFile, paintAtlas, type Kit, type Look, type TeamF
 export * from './face';
 export * from './settings';
 export * from './teams';
-export { kitFromTeamFile, type Kit, type TeamFile } from './texture';
+export {
+  awayKitFromTeamFile,
+  keeperKit,
+  kitFromTeamFile,
+  type Kit,
+  type KitColors,
+  type TeamFile,
+} from './texture';
 
 /** The back print uses the HUD font. */
 const FONT_FAMILY = "'BBH Bogle', system-ui, sans-serif";

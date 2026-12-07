@@ -24,7 +24,7 @@ import { PauseMenu } from './pause';
 import { loadMyPlayer, type MyPlayer } from './player';
 import { PlayerModelLibrary } from './players';
 import { QuickGame } from './quick-game';
-import { slotName, SOLO_SLOT, type MatchTeam } from './teams';
+import { kitsFor, slotName, SOLO_SLOT, type MatchTeam } from './teams';
 import { captureSnapshot, createSnapshot, MatchView } from './view';
 
 const R = CONFIG.render;
@@ -161,7 +161,8 @@ const menu = new MainMenu({
 let teams: Record<Team, MatchTeam> | null = null;
 const quickGame = new QuickGame(
   {
-    kickOff: (picked) => {
+    kickOff: (chosen) => {
+      const picked = kitsFor(chosen);
       teams = picked;
       view.setTeams(picked);
       hud.setTeams(picked);

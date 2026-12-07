@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, type Team } from '../shared';
 import {
+  awayKitFromTeamFile,
   backPrintFont,
   BuiltPlayer,
   kitFromTeamFile,
@@ -36,6 +37,8 @@ export interface MatchTeam {
   /** HUD colour (the stripe under the team name). */
   color: string;
   kit: Kit;
+  /** Worn away from home when the shirts clash (see kitsFor). */
+  awayKit?: Kit;
   nameOnBack: boolean;
   /** Formation order: keeper, defender, defender, midfielder, forward. */
   slots: TeamSlot[];
@@ -80,6 +83,7 @@ async function fileTeam(id: string): Promise<MatchTeam> {
     short: data.short,
     color: data.color ?? data.kit.main,
     kit: kitFromTeamFile(data),
+    awayKit: awayKitFromTeamFile(data) ?? undefined,
     nameOnBack: data.kit.nameOnBack,
     slots: data.squad.map((squad) => ({ squad, number: squad.num })),
   };
@@ -96,6 +100,35 @@ export function loadTeams(): Promise<MatchTeam[]> {
     return teams;
   })();
   return all;
+}
+
+function rgb(hex: string): number[] {
+  const n = Number.parseInt(hex.replace('#', '').slice(0, 6), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** How alike two colours look (0: the same; about 440: black and white). */
+function colorDistance(a: string, b: string): number {
+  const [r1, g1, b1] = rgb(a);
+  const [r2, g2, b2] = rgb(b);
+  // Weighted RGB: green counts most, blue least, roughly as the eye does.
+  return Math.hypot((r1 - r2) * 0.55, (g1 - g2) * 0.7, (b1 - b2) * 0.45);
+}
+
+/** Below this the two shirts are hard to tell apart. */
+const CLASH = 60;
+
+/**
+ * The teams as they take the field: the away team switches to its away kit when its shirt is
+ * too close to the home shirt (and the away kit is easier to tell apart).
+ */
+export function kitsFor(teams: { home: MatchTeam; away: MatchTeam }): { home: MatchTeam; away: MatchTeam } {
+  const { home, away } = teams;
+  const alt = away.awayKit;
+  if (!alt) return teams;
+  const now = colorDistance(home.kit.c1, away.kit.c1);
+  if (now >= CLASH || colorDistance(home.kit.c1, alt.c1) <= now) return teams;
+  return { home, away: { ...away, kit: alt } };
 }
 
 /** The background of a team's panel: its shirt colour, darkened. */

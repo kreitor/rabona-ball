@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><title>Atlético Miramar</title><g fill="#7fb3e6" stroke="#0b2a5b" stroke-width="6" stroke-linejoin="round"><path d="M64 8 L113 36 V92 L64 120 L15 92 V36 Z"/></g><path d="M64 30 L73.4 51 L96 53.3 L79 68.5 L83.8 91 L64 79.3 L44.2 91 L49 68.5 L32 53.3 L54.6 51 Z" fill="#0b2a5b"/></svg>
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="logo_udvaldeluz">
+<g id="Star 1">
+<path d="M60 10L103.301 35V85L60 110L16.6987 85V35L60 10Z" fill="#6FB5EA"/>
+<mask id="stroke0_0_4" fill="white">
+<path d="M60 10L103.301 35V85L60 110L16.6987 85V35L60 10Z"/>
+</mask>
+<path d="M60 10L103.301 35V85L60 110L16.6987 85V35L60 10Z" stroke-width="12" stroke="#002B5E" mask="url(#stroke0_0_4)"/>
+</g>
+<path id="Vector" d="M60.0001 71.8156L45.1672 80L48.48 63.565L36 52.1885L52.8803 50.2156L60.0001 35L67.1198 50.2156L84 52.1885L71.5202 63.565L74.8329 80L60.0001 71.8156Z" fill="#002B5E"/>
+</g>
+</svg>

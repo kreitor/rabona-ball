@@ -1,1 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><title>CF Torrealba</title><g fill="#ece5d1" stroke="#2f6b34" stroke-width="6" stroke-linejoin="round"><path d="M64 8 L114 22 V62 C114 92 92 110 64 120 C36 110 14 92 14 62 V22 Z"/></g><path d="M44 92 V46 H52 V38 H60 V46 H68 V38 H76 V46 H84 V92 Z" fill="#2f6b34"/><rect x="58" y="70" width="12" height="22" rx="6" fill="#ece5d1"/></svg>
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="logo_udvaldeluz">
+<g id="Vector">
+<use xlink:href="#stroke0_0_4" fill="#EEE5CF"/>
+<mask id="stroke1_0_4" fill="white">
+<use xlink:href="#stroke0_0_4"/>
+</mask>
+<path d="M24.0646 19.9679L60 12L95.9352 19.9679C97.9365 20.4116 99.36 22.1824 99.36 24.2277V67.8061C99.36 76.56 94.9753 84.7348 87.6753 89.5907L60 108L32.3247 89.5907C25.0247 84.7348 20.64 76.56 20.64 67.8061V24.2277C20.64 22.1824 22.0637 20.4116 24.0646 19.9679Z" stroke-width="11.52" stroke="#066D2C" mask="url(#stroke1_0_4)"/>
+</g>
+<g id="Frame 2">
+<g id="Vector_2">
+<path d="M53 78H67V67C67 63.134 63.866 60 60 60C56.134 60 53 63.134 53 67V78Z" fill-rule="evenodd" clip-rule="evenodd" fill="#066D2C"/>
+<path d="M53 67C53 63.134 56.134 60 60 60C63.866 60 67 63.134 67 67V78H53V67Z" fill="#EEE5CF"/>
+<path d="M42 36.5C42 34.567 43.567 33 45.5 33C47.433 33 49 34.567 49 36.5V40H51V37C51 34.7909 52.7909 33 55 33C57.2091 33 59 34.7909 59 37V40H61V37C61 34.7909 62.7909 33 65 33C67.2091 33 69 34.7909 69 37V40H71V36.5C71 34.567 72.567 33 74.5 33C76.433 33 78 34.567 78 36.5V78H67V67C67 63.134 63.866 60 60 60C56.134 60 53 63.134 53 67V78H42V36.5Z" fill="#066D2C"/>
+</g>
+</g>
+</g>
+<defs>
+<path id="stroke0_0_4" d="M24.0646 19.9679L60 12L95.9352 19.9679C97.9365 20.4116 99.36 22.1824 99.36 24.2277V67.8061C99.36 76.56 94.9753 84.7348 87.6753 89.5907L60 108L32.3247 89.5907C25.0247 84.7348 20.64 76.56 20.64 67.8061V24.2277C20.64 22.1824 22.0637 20.4116 24.0646 19.9679Z"/>
+</defs>
+</svg>

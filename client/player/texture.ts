@@ -35,24 +35,31 @@ export interface Kit {
   numc: string;
   /** Keeper shirt colour. */
   gk: string;
+  /** The goalie kit, if the team has its own (else keepers wear a plain shirt in gk). */
+  goalie?: Omit<Kit, 'gk' | 'goalie'>;
+}
+
+/** One kit's colours, as stored in team files. */
+export interface KitColors {
+  pattern: string;
+  main: string;
+  second: string;
+  sleeves: string;
+  shorts: string;
+  socks: string;
+  number: string;
 }
 
 /** kit.json written by Kit Room. */
 export interface TeamFile {
-  kit: {
-    pattern: string;
-    main: string;
-    second: string;
-    sleeves: string;
-    shorts: string;
-    socks: string;
-    number: string;
-    keeper: string;
-  };
+  kit: KitColors & { keeper: string };
+  /** Team files only: the away kit (worn when the home and away shirts look alike). */
+  away?: KitColors;
+  /** Team files only: the goalie kit. */
+  goalie?: KitColors;
 }
 
-export function kitFromTeamFile(file: TeamFile): Kit {
-  const k = file.kit;
+function fromColors(k: KitColors): Omit<Kit, 'gk' | 'goalie'> {
   return {
     pattern: k.pattern,
     c1: k.main,
@@ -61,12 +68,24 @@ export function kitFromTeamFile(file: TeamFile): Kit {
     shorts: k.shorts,
     socks: k.socks,
     numc: k.number,
-    gk: k.keeper,
   };
 }
 
-/** The keeper wears a plain shirt in the keeper colour. */
+export function kitFromTeamFile(file: TeamFile): Kit {
+  const kit: Kit = { ...fromColors(file.kit), gk: file.goalie?.main ?? file.kit.keeper };
+  if (file.goalie) kit.goalie = fromColors(file.goalie);
+  return kit;
+}
+
+/** A team file's away kit (null: it has none). Keepers keep the same goalie kit. */
+export function awayKitFromTeamFile(file: TeamFile): Kit | null {
+  if (!file.away) return null;
+  return { ...kitFromTeamFile(file), ...fromColors(file.away) };
+}
+
+/** The keeper wears the goalie kit, or a plain shirt in the keeper colour. */
 export function keeperKit(k: Kit): Kit {
+  if (k.goalie) return { ...k.goalie, gk: k.gk };
   return {
     ...k,
     pattern: 'plain',

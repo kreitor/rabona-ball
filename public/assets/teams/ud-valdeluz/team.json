@@ -6,16 +6,16 @@
   "short": "VDL",
   "logo": {
     "file": "logo.svg",
-    "shape": "circle",
+    "shape": "custom",
     "symbol": "wave"
   },
   "kit": {
-    "pattern": "plain",
-    "main": "#138a8a",
-    "second": "#f1f1f1",
-    "sleeves": "second",
+    "pattern": "sash",
+    "main": "#008d8b",
+    "second": "#dacdac",
+    "sleeves": "main",
     "shorts": "#0b3b3b",
-    "socks": "#138a8a",
+    "socks": "#008d8b",
     "boots": "#1d1d1d",
     "number": "#ffffff",
     "keeper": "#f28c28",
@@ -127,5 +127,8 @@
       },
       "boots": 1
     }
-  ]
+  ],
+  "color": "#008d8b",
+  "color2": "#dacdac",
+  "color3": "#260d0d"
 }

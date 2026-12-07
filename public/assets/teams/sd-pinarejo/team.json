@@ -6,18 +6,18 @@
   "short": "PNR",
   "logo": {
     "file": "logo.svg",
-    "shape": "diamond",
+    "shape": "custom",
     "symbol": "tree"
   },
   "kit": {
     "pattern": "pinstripes",
-    "main": "#5b2a86",
-    "second": "#c9a227",
+    "main": "#62268b",
+    "second": "#d19f00",
     "sleeves": "main",
-    "shorts": "#5b2a86",
-    "socks": "#c9a227",
+    "shorts": "#62268b",
+    "socks": "#d19f00",
     "boots": "#1d1d1d",
-    "number": "#c9a227",
+    "number": "#d19f00",
     "keeper": "#d7f33a",
     "nameOnBack": true
   },
@@ -127,5 +127,8 @@
       },
       "boots": 4
     }
-  ]
+  ],
+  "color": "#62268b",
+  "color2": "#d19f00",
+  "color3": "#fcd7da"
 }
