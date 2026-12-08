@@ -1388,3 +1388,42 @@ describe('shooting error', () => {
     expect(crossing(-6, 1.234)).toBe(crossing(-6, 1.234));
   });
 });
+
+describe('several humans (online)', () => {
+  it('each human gets their own player, forwards first, and the home forward kicks off', () => {
+    const s = createMatch('5v5', {}, ['home', 'home', 'away']);
+    const [a, b, c] = s.controllers;
+    expect(s.players[a.player]).toMatchObject({ team: 'home', slot: 4 });
+    expect(s.players[b.player]).toMatchObject({ team: 'home', slot: 3 });
+    expect(s.players[c.player]).toMatchObject({ team: 'away', slot: 4 });
+    expect(s.controlled).toBe(a.player);
+  });
+
+  it('two humans never control the same player, whatever the ball does', () => {
+    const s = createMatch('5v5', { fouls: false }, ['home', 'home', 'away', 'away']);
+    const inputs = [press({ moveX: 1 }), press({ moveX: -1, moveZ: 1 }), press({ moveZ: -1 }), NO_INPUT];
+    for (let i = 0; i < 60 * 20; i++) {
+      stepMatch(s, inputs, SIM_DT);
+      const ids = s.controllers.map((c) => c.player);
+      expect(new Set(ids).size).toBe(ids.length);
+      s.controllers.forEach((c) => expect(s.players[c.player].team).toBe(c.team));
+    }
+  });
+
+  it("each human's input moves their own player", () => {
+    const s = createMatch('5v5', { fouls: false }, ['home', 'away']);
+    const home = s.players[s.controllers[0].player];
+    const away = s.players[s.controllers[1].player];
+    const hz = home.pos.z;
+    const az = away.pos.z;
+    run(s, [press({ moveZ: -1 }), press({ moveZ: 1 })] as unknown as PlayerInput, 0.1);
+    for (let i = 0; i < 30; i++) stepMatch(s, [press({ moveZ: -1 }), press({ moveZ: 1 })], SIM_DT);
+    expect(home.pos.z).toBeLessThan(hz - 0.5);
+    expect(away.pos.z).toBeGreaterThan(az + 0.5);
+  });
+
+  it('a team without humans is all AI', () => {
+    const s = createMatch('3v3', {}, ['home']);
+    expect(s.controllers.every((c) => c.team === 'home')).toBe(true);
+  });
+});

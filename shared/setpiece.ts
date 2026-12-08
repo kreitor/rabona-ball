@@ -157,12 +157,15 @@ function blowStop(state: MatchState, sp: SetPiece, events: MatchEvent[]): void {
   taker ??= players.find((q) => q.team === sp.team && !q.sentOff) ?? null;
   sp.taker = taker?.id ?? -1;
 
-  // The human takes their team's set pieces.
-  const human = players[state.controlled];
-  if (taker && taker.team === human.team && taker !== human) {
+  // A human on that team takes it (the first one, unless one already controls the taker).
+  const team = state.controllers.filter((c) => c.team === sp.team);
+  if (taker && team.length > 0 && !team.some((c) => c.player === taker.id)) {
+    const c = team[0];
+    const human = players[c.player];
     human.shootHeld = false;
     human.pendingKick = null;
-    state.controlled = taker.id;
+    c.player = taker.id;
+    state.controlled = state.controllers[0].player;
   }
   events.push({ type: 'whistle', kind: 'stop' });
 }
@@ -227,7 +230,8 @@ export function takerSpot(sp: SetPiece): { x: number; z: number } {
  * walks to their position; once it is ready only the taker acts (the human, or the AI), aiming with
  * the arrows. Penalties can only be shot.
  */
-export function setPieceInput(state: MatchState, p: PlayerState, human: PlayerInput): PlayerInput {
+/** `human`: the input of the human controlling p (null: p is AI). */
+export function setPieceInput(state: MatchState, p: PlayerState, human: PlayerInput | null): PlayerInput {
   const sp = state.setPiece!;
   if (sp.stage === 'delay') return NO_INPUT;
   if (sp.stage === 'setup') {
@@ -238,12 +242,12 @@ export function setPieceInput(state: MatchState, p: PlayerState, human: PlayerIn
   if (p.id !== sp.taker) {
     // Until the kick the defending side may move (the human's player): no actions, and
     // holdOffBall keeps them their distance.
-    if (p.team !== sp.team && p.id === state.controlled) {
+    if (p.team !== sp.team && human) {
       return { ...NO_INPUT, moveX: human.moveX, moveZ: human.moveZ, sprint: human.sprint };
     }
     return NO_INPUT;
   }
-  const cmd = p.id === state.controlled ? human : aiTakerInput(state, sp, p);
+  const cmd = human ?? aiTakerInput(state, sp, p);
   return sp.kind === 'penalty' ? { ...cmd, primary: false, secondary: false } : cmd;
 }
 
@@ -339,9 +343,10 @@ function keepAway(sp: SetPiece, x: number, z: number, min: number): { x: number;
 }
 
 /** The human is taking this set piece and it is ready: the client shows their point of view. */
-export function humanTakingSetPiece(state: MatchState): boolean {
+export function humanTakingSetPiece(state: MatchState, controller = 0): boolean {
   const sp = state.setPiece;
-  return sp !== null && sp.stage === 'ready' && sp.taker === state.controlled;
+  const c = state.controllers[controller];
+  return sp !== null && sp.stage === 'ready' && c !== undefined && sp.taker === c.player;
 }
 
 /** 0..1 of the taker's time left (1 = just whistled), or 0 when no set piece is ready. */

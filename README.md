@@ -126,7 +126,55 @@ chest.
 - **CARDS:** off, fouls are still given but nobody is booked or sent off.
 - **SOUND FX:** the whistle.
 
-ONLINE is not available yet. **QUIT TO MAIN MENU** on the pause screen comes back here.
+**QUIT TO MAIN MENU** on the pause screen comes back here. The build's version and commit show in the main menu's corner (`__APP_VERSION__`, set in `vite.config.ts`).
+
+## Online
+
+**ONLINE** on the main menu plays with friends, free and peer to peer: the host's browser runs the
+match and the others connect to it directly (WebRTC data channels). [PeerJS](https://peerjs.com)'s
+free public broker introduces the browsers and Google's public STUN server helps them through
+home routers; there's no TURN relay, so a few strict networks (some corporate, mobile or VPN
+connections) can't connect.
+
+- **Nickname:** ONLINE asks for a nickname first (remembered for next time).
+- **Host:** HOST opens a room with a short code and a link (`?room=CODE`; COPY LINK in the lobby).
+- **Join:** type the code under JOIN a game, or open the link (it fills the code in; confirm your
+  nickname and press JOIN).
+- **Lobby:** laid out like QUICK GAME's team selection: the two teams (logo on the team colour,
+  ◂ name ▸) with the players on each side, their ping and a ✓ when ready; in the middle the room
+  code, the mode (3v3 or 5v5, the host's choice), READY / START MATCH and LEAVE. Click a team's
+  panel to play for that side (a side holds as many humans as its squad, up to 6 in all; empty
+  places are AI). Each side's first player picks its team with the arrows (the host can change
+  both). Every player's My Player travels with them, so everyone sees everyone's player. The
+  host's START MATCH unlocks when everyone is ready.
+- **Playing:** several humans on a team each control their own player; control follows the ball
+  but never onto a teammate another human controls (the first one takes the keeper when they have
+  the ball in hand). Online the pause screen doesn't stop the match.
+- **Drops:** a guest who drops is taken over by the AI and can rejoin with the same link (the same
+  tab, or another tab in place of whoever dropped). If the host leaves, the match ends for
+  everyone with a message.
+
+Netcode (`client/net/`): the host is the only one running `stepMatch`, at the fixed 60 Hz, with
+one input per human (`MatchState.controllers`). Guests send their input when it changes and at
+least every 50 ms, numbered; the host feeds each guest's inputs to the sim one per step, so a quick
+tap is never lost. The host sends compact snapshots 20 times a second (players, ball, score,
+clock, set piece, stats, and the events since the last one: kicks, goals, fouls, whistles...).
+Guests draw everyone about 100 ms behind the host, interpolating between snapshots; there's no
+prediction yet (a guest's own player also moves ~100 ms + ping after the key). When the host's tab
+is in the background, a Web Worker keeps the match ticking so guests don't freeze.
+
+- `protocol.ts`: the message format (plain JSON, nothing PeerJS-specific), input and snapshot
+  packing.
+- `transport.ts`: the interface the rest uses (host a room, join one, send/receive on a link).
+  `peer.ts` implements it with PeerJS; a WebSocket to a real server could implement the same.
+  `local.ts` implements it between tabs of one browser (BroadcastChannel): add `?net=local` to the
+  address in every tab to test without the network.
+- `host.ts`, `guest.ts`: the lobby, inputs, snapshots, pings, drops and rejoins.
+- `lobby.ts`: the ONLINE screens. `ticker.ts`: the hidden-tab ticker.
+
+To test locally: run `npm run dev`, open `http://127.0.0.1:5173/?net=local`, host, and open the
+room link in a second **window** (a background tab still works, but you can only play in the one
+you see). Over the internet: `npm run build` and open the deployed site on two devices.
 
 ## Admin mode
 
@@ -243,6 +291,8 @@ plays (after a deploy, on the live site). The original Kit Room `.glb` packs of 
   - `quick-game.ts`: QUICK GAME team selection, the teams-selected screen and KITS
   - `settings.ts`: SETTINGS (game mode, fouls, cards, sound)
   - `admin.ts`: the admin panel (`?admin`): free roam and set pieces
+  - `net/`: ONLINE (see [Online](#online))
+  - `lineup.ts`: My Players into the teams (offline and online)
   - `teams.ts`: every pickable team (from the team.json files)
   - `pitchside.ts`: Pitchside, the teams and players tool (`tools/pitchside.html`, dev server only)
   - `player/`: My Player built at runtime (Kit Room's body, face builder and texture painter, ported)

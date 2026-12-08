@@ -2,9 +2,12 @@ export * from './config';
 export * from './math';
 export * from './types';
 export {
+  addController,
+  controllerOf,
   createMatch,
   humanPlayer,
   playContinuesPastTime,
+  removeController,
   resetKickoff,
   restartMatch,
   stepMatch,

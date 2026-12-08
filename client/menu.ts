@@ -7,6 +7,8 @@ export interface MainMenuActions {
   customize(): void;
   /** SETTINGS (client/settings.ts). */
   settings(): void;
+  /** ONLINE: host or join a game (client/net/). */
+  online(): void;
 }
 
 const COLUMNS = 2;
@@ -18,7 +20,7 @@ const PAD = { confirm: 0, up: 12, down: 13, left: 14, right: 15 } as const;
 
 /**
  * The main menu (Figma "MAIN MENU"): a 2x2 grid of items. Arrow keys / D-pad / stick move the
- * selection, Enter / Space / X / gamepad A choose. ONLINE is not available yet;
+ * selection, Enter / Space / X / gamepad A choose. ONLINE hosts or joins a game;
  * MY PLAYER opens the My Player screen, SETTINGS the settings screen.
  */
 export class MainMenu {
@@ -34,6 +36,7 @@ export class MainMenu {
       item.addEventListener('click', () => this.activate(item));
     }
     this.select(0);
+    this.root.querySelector('[data-bind="version"]')!.textContent = __APP_VERSION__;
   }
 
   get isOpen(): boolean {
@@ -95,6 +98,9 @@ export class MainMenu {
         break;
       case 'settings':
         this.actions.settings();
+        break;
+      case 'online':
+        this.actions.online();
         break;
     }
   }

@@ -54,7 +54,7 @@ function outfieldInput(state: MatchState, p: PlayerState): PlayerInput {
   if (owner === p) return carrierInput(p);
 
   // The human-controlled player does the chasing for their own team.
-  const teamHasHuman = players[state.controlled]?.team === p.team;
+  const teamHasHuman = state.controllers.some((c) => c.team === p.team);
   // At kickoff the other team keeps off the ball until the kicking-off team has touched it.
   const waitingForKickoff = state.possession === null && state.kickoffTeam !== p.team;
   // Nobody chases a ball in the keeper's hands (they wait outside the area, below).

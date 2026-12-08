@@ -208,6 +208,14 @@ export interface FinalAttack {
   shotAt: number;
 }
 
+/** A human in the match: their team and the player they control (see MatchState.controllers). */
+export interface Controller {
+  team: Team;
+  player: number;
+  /** After a manual change (Q), automatic switching waits this long. */
+  switchLockout: number;
+}
+
 export interface MatchState {
   mode: GameMode;
   rules: MatchRules;
@@ -233,10 +241,14 @@ export interface MatchState {
   setPiece: SetPiece | null;
   ball: BallState;
   players: PlayerState[];
-  /** Index of the human-controlled player (always on the home team). */
+  /**
+   * The humans playing, in input order (stepMatch takes one input each): their team and the
+   * player each controls now. Control follows the ball within the team (never onto a teammate
+   * another human controls). Empty: everyone is AI.
+   */
+  controllers: Controller[];
+  /** The first human's player (controllers[0]; -1 without one): the local player offline. */
   controlled: number;
-  /** > 0 after a manual player change (Q): automatic switching waits. */
-  switchLockout: number;
   /** Index of the player with the ball under control, or -1 when it is loose. */
   ballOwner: number;
   /** Events produced by the most recent step (cleared at the start of each step). */

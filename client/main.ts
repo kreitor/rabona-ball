@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import {
+  addController,
   CONFIG,
   createMatch,
+  humanPlayer,
+  NO_INPUT,
+  removeController,
   humanTakingSetPiece,
   resetKickoff,
   restartMatch,
@@ -26,6 +30,12 @@ import { MainMenu } from './menu';
 import { PauseMenu } from './pause';
 import { loadMyPlayer, type MyPlayer } from './player';
 import { PlayerModelLibrary } from './players';
+import { placeMyPlayers } from './lineup';
+import type { GuestSession } from './net/guest';
+import type { HostSession } from './net/host';
+import { OnlineScreen } from './net/lobby';
+import { BackgroundTicker } from './net/ticker';
+import { applySnapshot, type MatchSetup } from './net/protocol';
 import { QuickGame } from './quick-game';
 import { SettingsScreen, type GameSettings } from './settings';
 import { kitsFor, loadTeams, slotName, SOLO_SLOT, type MatchTeam } from './teams';
@@ -98,13 +108,8 @@ function onEvent(e: MatchEvent): void {
 
 // ---------------------------------------------------------------- My Player
 let myPlayer: MyPlayer | null = loadMyPlayer();
-/** The player My Player is in this match (null: none saved). */
-let myPlayerId: number | null = null;
 /** Your team just scored and My Player hasn't celebrated this goal yet. */
 let celebrationReady = false;
-
-/** Formation slot for each position (see CONFIG.formation: keeper, defenders, midfielder, forward). */
-const SLOT = { GK: 0, DEF: 1, MID: 3, FWD: CONFIG.formation.length - 1 } as const;
 
 /**
  * Put My Player into the home team: the formation slot for their position (the only player in
@@ -112,28 +117,8 @@ const SLOT = { GK: 0, DEF: 1, MID: 3, FWD: CONFIG.formation.length - 1 } as cons
  * usual one. Only shirt numbers change in the sim state, which the sim never reads.
  */
 function applyMyPlayer(s: MatchState): void {
-  for (const team of ['home', 'away'] as Team[]) {
-    const squad = s.players.filter((p) => p.team === team);
-    const picked = teams?.[team];
-    for (const p of squad) {
-      p.number = picked
-        ? (picked.slots[p.slot]?.number ?? p.number)
-        : s.mode === 'solo'
-          ? CONFIG.teams[team].player.number
-          : CONFIG.teams[team].numbers[p.slot];
-    }
-  }
-  const home = s.players.filter((p) => p.team === 'home');
-  myPlayerId = null;
-  if (myPlayer) {
-    // Their position's slot; in 3v3 a midfielder plays up front.
-    const me = home.find((p) => p.slot === SLOT[myPlayer!.player.pos]) ?? home[home.length - 1];
-    const clash = home.find((p) => p !== me && p.number === myPlayer!.player.num);
-    if (clash) clash.number = me.number;
-    me.number = myPlayer.player.num;
-    myPlayerId = me.id;
-  }
-  view.setMyPlayer(myPlayer && myPlayerId !== null ? { id: myPlayerId, settings: myPlayer } : null);
+  const slots = placeMyPlayers(s, myPlayer ? [{ team: 'home', settings: myPlayer }] : [], teams);
+  view.setMyPlayers(slots);
   hud.refreshPlayer();
 }
 
@@ -149,7 +134,7 @@ window.addEventListener('keydown', (e) => {
     return;
   if (state.phase !== 'goal' || !celebrationReady) return;
   celebrationReady = false;
-  view.celebrate(state.controlled, myPlayer?.style.celebration ?? 'armsUp');
+  view.celebrate(humanPlayer(state, Math.max(0, view.viewer)).id, myPlayer?.style.celebration ?? 'armsUp');
 });
 
 const customize = new CustomizeMenu(
@@ -174,7 +159,102 @@ const menu = new MainMenu({
     menu.hide();
     settings.show('menu', () => menu.show());
   },
+  online: () => {
+    menu.hide();
+    online.show();
+  },
 });
+
+// ---------------------------------------------------------------- online
+/**
+ * An online match: the host runs the sim (its input and each guest's, in setup order) and sends
+ * snapshots; a guest sends input and draws the snapshots. Null offline.
+ */
+type Net =
+  | { role: 'host'; session: HostSession; setup: MatchSetup; owners: string[] }
+  | {
+      role: 'guest';
+      session: GuestSession;
+      setup: MatchSetup;
+      sides: Map<string, Team>;
+      scratch: MatchState;
+    };
+let net: Net | null = null;
+
+const online = new OnlineScreen({
+  back: () => menu.show(),
+  hostStart: (session, setup) =>
+    void startOnline({ role: 'host', session, setup, owners: setup.humans.map((h) => h.id) }),
+  guestStart: (session, setup) =>
+    void startOnline({
+      role: 'guest',
+      session,
+      setup,
+      sides: new Map(setup.humans.map((h) => [h.id, h.side])),
+      scratch: createMatch(
+        setup.mode,
+        setup.rules,
+        setup.humans.map((h) => h.side),
+      ),
+    }),
+  guestEnded: (reason) => {
+    leaveOnline();
+    pause.hide();
+    online.endGuest(reason);
+  },
+  myPlayer: () => myPlayer,
+  rules: () => rulesOf(settings.values),
+});
+
+/** Build the online match from the setup everyone shares (same teams, players and My Players). */
+async function startOnline(n: Net): Promise<void> {
+  const { setup } = n;
+  const all = await loadTeams();
+  const find = (id: string) => all.find((t) => t.id === id) ?? all[0];
+  useTeams(kitsFor({ home: find(setup.teams.home), away: find(setup.teams.away) }));
+  net = n;
+  ticker.active = n.role === 'host';
+  state = createMatch(
+    setup.mode,
+    setup.rules,
+    setup.humans.map((h) => h.side),
+  );
+  const entries = setup.humans.flatMap((h) => (h.myPlayer ? [{ team: h.side, settings: h.myPlayer }] : []));
+  view.setMyPlayers(placeMyPlayers(state, entries, teams));
+  if (n.role === 'guest') placeMyPlayers(n.scratch, entries, teams);
+  view.viewer = hud.viewer = n.role === 'host' ? 0 : setup.humans.findIndex((h) => h.id === n.session.id);
+  hud.refreshPlayer();
+  if (n.role === 'host') {
+    n.session.onDrop = (id) => {
+      const i = n.owners.indexOf(id);
+      if (i < 0) return;
+      removeController(state, i); // the AI takes their player
+      n.owners.splice(i, 1);
+    };
+    n.session.onRejoin = (id) => {
+      if (n.owners.includes(id)) return;
+      addController(state, setup.humans.find((h) => h.id === id)?.side ?? 'home');
+      n.owners.push(id);
+    };
+  }
+  for (const screen of [menu, quickGame, settings, customize, pause, online]) screen.hide();
+  captureSnapshot(state, prev);
+  cam.cut();
+  hud.reset();
+  input.suppressHeld();
+  Object.assign(window, { __match: state });
+}
+
+/** Back to offline play (after leaving or losing an online match). */
+function leaveOnline(): void {
+  net = null;
+  ticker.active = false;
+  view.viewer = hud.viewer = 0;
+  state = createMatch(settings.values.mode, rulesOf(settings.values));
+  applyMyPlayer(state);
+  captureSnapshot(state, prev);
+  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]room=[^&]*/, ''));
+}
 
 /** The teams playing (null until picked: the CONFIG.teams packs). */
 let teams: Record<Team, MatchTeam> | null = null;
@@ -225,19 +305,26 @@ function startMatch(mode: GameMode): void {
 const pause = new PauseMenu({
   resume,
   restart: () => {
+    if (net?.role === 'guest') return resume(); // only the host runs (and restarts) the match
     restartMatch(state);
     for (const e of state.events) onEvent(e);
     resume();
   },
   quit: () => {
     pause.hide();
+    if (net?.role === 'host') net.session.end('The host left. The match has ended.');
+    else if (net?.role === 'guest') net.session.leave();
+    if (net) {
+      leaveOnline();
+      online.forget();
+    }
     menu.show();
   },
   settings: () => {
     pause.hide();
     settings.show('game', () => pause.show());
   },
-  canOpen: () => !menu.isOpen && !customize.isOpen && !quickGame.isOpen && !settings.isOpen,
+  canOpen: () => !menu.isOpen && !customize.isOpen && !quickGame.isOpen && !settings.isOpen && !online.isOpen,
 });
 
 function resume(): void {
@@ -245,10 +332,12 @@ function resume(): void {
   input.suppressHeld(); // the key that confirmed "Continue" must not become a pass
 }
 
-// Pause when the player leaves the tab or window.
-window.addEventListener('blur', () => pause.show());
+// Pause when the player leaves the tab or window (offline only: online the match goes on).
+window.addEventListener('blur', () => {
+  if (!net) pause.show();
+});
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause.show();
+  if (document.hidden && !net) pause.show();
 });
 
 // ---------------------------------------------------------------- admin (?admin, or npm run dev)
@@ -269,6 +358,43 @@ let accumulator = 0;
 let actionWasDown = false;
 let lastTime = performance.now();
 
+/** Hidden host tab: the sim keeps running (no drawing), so guests' matches don't freeze. */
+const ticker = new BackgroundTicker((now) => {
+  if (net?.role !== 'host') return;
+  accumulator += Math.min((now - lastTime) / 1000, 0.25);
+  lastTime = now;
+  simulate();
+});
+
+/** Run the sim steps that are due (offline, or as the host). */
+function simulate(): void {
+  let steps = 0;
+  while (accumulator >= SIM_DT && steps < CONFIG.sim.maxStepsPerFrame) {
+    captureSnapshot(state, prev);
+    const raw = pause.isOpen || document.hidden ? NO_INPUT : input.sample();
+    // Taking a free kick or penalty: the view is the shooter's, so the arrows are relative to it.
+    const cmd = humanTakingSetPiece(state) ? relativeToShooter(raw, state.setPiece!) : raw;
+    // At full time, pressing pass, high pass or shoot starts a new match.
+    const actionDown = cmd.primary || cmd.secondary || cmd.shoot;
+    if (state.phase === 'fulltime' && actionDown && !actionWasDown) restartMatch(state);
+    actionWasDown = actionDown;
+    if (net?.role === 'host') {
+      const host = net;
+      stepMatch(
+        state,
+        host.owners.map((id) => (id === host.session.hostId ? cmd : host.session.inputFor(id))),
+        SIM_DT,
+      );
+      host.session.afterStep(state, host.owners);
+    } else stepMatch(state, cmd, SIM_DT);
+    admin.afterStep(state);
+    for (const e of state.events) onEvent(e);
+    accumulator -= SIM_DT;
+    steps++;
+  }
+  if (steps === CONFIG.sim.maxStepsPerFrame) accumulator %= SIM_DT; // drop backlog after a stall
+}
+
 function frame(now: number): void {
   const frameDt = Math.min((now - lastTime) / 1000, 0.25);
   lastTime = now;
@@ -278,34 +404,25 @@ function frame(now: number): void {
   menu.pollGamepad();
   quickGame.pollGamepad();
   pause.pollGamepad();
-  if (pause.isOpen || menu.isOpen || customize.isOpen || quickGame.isOpen || settings.isOpen) {
+  const covered = menu.isOpen || customize.isOpen || quickGame.isOpen || settings.isOpen || online.isOpen;
+  // Offline the pause screen stops the match; online it goes on underneath.
+  if (covered || (!net && pause.isOpen)) {
     // Frozen: show the latest state, no catch-up when play resumes.
     accumulator = 0;
     captureSnapshot(state, prev);
-    if (pause.isOpen) pause.update(state);
+  }
+  if (pause.isOpen) pause.update(state);
+
+  let alpha: number;
+  if (net?.role === 'guest') alpha = guestFrame(net, now, pause.isOpen || covered);
+  else {
+    simulate();
+    alpha = accumulator / SIM_DT;
   }
 
-  let steps = 0;
-  while (accumulator >= SIM_DT && steps < CONFIG.sim.maxStepsPerFrame) {
-    captureSnapshot(state, prev);
-    const raw = input.sample();
-    // Taking a free kick or penalty: the view is the shooter's, so the arrows are relative to it.
-    const cmd = humanTakingSetPiece(state) ? relativeToShooter(raw, state.setPiece!) : raw;
-    // At full time, pressing pass, high pass or shoot starts a new match.
-    const actionDown = cmd.primary || cmd.secondary || cmd.shoot;
-    if (state.phase === 'fulltime' && actionDown && !actionWasDown) restartMatch(state);
-    actionWasDown = actionDown;
-    stepMatch(state, cmd, SIM_DT);
-    admin.afterStep(state);
-    for (const e of state.events) onEvent(e);
-    accumulator -= SIM_DT;
-    steps++;
-  }
-  if (steps === CONFIG.sim.maxStepsPerFrame) accumulator %= SIM_DT; // drop backlog after a stall
-
-  const alpha = accumulator / SIM_DT;
   view.update(prev, state, alpha, frameDt);
-  cam.update(view.ballRenderPos, state.ball.vel, frameDt, humanTakingSetPiece(state) ? state.setPiece : null);
+  const shooting = humanTakingSetPiece(state, view.viewer);
+  cam.update(view.ballRenderPos, state.ball.vel, frameDt, shooting ? state.setPiece : null);
   hud.update(state);
 
   // These cover the whole screen.
@@ -313,6 +430,32 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+/**
+ * A guest's frame: send this frame's input, then draw the host's snapshots INTERP_DELAY behind
+ * (state: the later one, prev: the earlier one; returns how far between them). Events play as
+ * their snapshot comes due.
+ */
+function guestFrame(n: Extract<Net, { role: 'guest' }>, now: number, idle: boolean): number {
+  const raw = idle ? NO_INPUT : input.sample();
+  const cmd = humanTakingSetPiece(state, view.viewer) ? relativeToShooter(raw, state.setPiece!) : raw;
+  n.session.sendInput(cmd, now);
+  const res = n.session.sample(now);
+  if (!res) return 1;
+  applySnapshot(n.scratch, res.a, n.sides);
+  captureSnapshot(n.scratch, prev);
+  applySnapshot(state, res.b, n.sides);
+  view.viewer = hud.viewer = res.b.cu.indexOf(n.session.id);
+  for (const snap of res.due) for (const e of snap.ev) onEvent(e);
+  return res.alpha;
+}
+
+// A room link (?room=CODE): straight into that room.
+const room = new URLSearchParams(location.search).get('room');
+if (room) {
+  menu.hide();
+  online.show(room);
+}
 
 /**
  * Arrows in the shooter's view: up is toward the goal (the aim), right is to its right.

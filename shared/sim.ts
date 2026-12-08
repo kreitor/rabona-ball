@@ -36,6 +36,7 @@ import {
   type Team,
   type TeamStats,
   type MatchRules,
+  type Controller,
 } from './types';
 
 const P = CONFIG.player;
@@ -48,7 +49,12 @@ const B = CONFIG.ball;
  * Modes: 'solo' is one player and a ball; '5v5' is a keeper and four outfield players a side,
  * with every player the human isn't controlling driven by the sandbox AI.
  */
-export function createMatch(mode: GameMode = 'solo', rules: Partial<MatchRules> = {}): MatchState {
+export function createMatch(
+  mode: GameMode = 'solo',
+  rules: Partial<MatchRules> = {},
+  /** One team per human, in input order (offline: just you, on the home team). */
+  humans: readonly Team[] = ['home'],
+): MatchState {
   const state: MatchState = {
     mode,
     rules: { fouls: true, cards: true, ...rules },
@@ -68,8 +74,12 @@ export function createMatch(mode: GameMode = 'solo', rules: Partial<MatchRules> 
     setPiece: null,
     ball: { pos: vec3(), vel: vec3() },
     players: buildSquads(mode).map(createPlayer),
-    controlled: 0,
-    switchLockout: 0,
+    controllers: (mode === 'solo' ? humans.slice(0, 1) : humans).map((team) => ({
+      team: mode === 'solo' ? 'home' : team,
+      player: -1,
+      switchLockout: 0,
+    })),
+    controlled: -1,
     ballOwner: -1,
     events: [],
   };
@@ -108,12 +118,56 @@ function buildSquads(mode: GameMode): PlayerSpec[] {
   return specs;
 }
 
-/** The home player who takes kickoffs (and starts under human control). */
-function kickoffTaker(state: MatchState): number {
-  if (state.mode === 'solo') return 0;
-  const home = state.players.filter((p) => p.team === 'home');
-  const taker = home[home.length - 1]; // the forward
-  return taker.sentOff ? nearestOutfielder(state, 'home').id : taker.id;
+/**
+ * Kickoff: each human takes an outfielder of their team, forward first (the home forward kicks
+ * off), then down the formation; a team's keeper only once every outfielder is taken.
+ */
+function assignControllers(state: MatchState): void {
+  const taken = new Set<number>();
+  for (const c of state.controllers) {
+    const squad = state.players.filter((p) => p.team === c.team && !p.sentOff && !taken.has(p.id));
+    const pick = [...squad].reverse().find((p) => p.role === 'outfield') ?? squad[0] ?? state.players[0];
+    c.player = pick.id;
+    c.switchLockout = 0;
+    taken.add(pick.id);
+  }
+  syncControlled(state);
+}
+
+/** state.controlled mirrors the first human's player. */
+function syncControlled(state: MatchState): void {
+  state.controlled = state.controllers[0]?.player ?? -1;
+}
+
+/**
+ * A human joins mid-match (online: a guest rejoining): they take the free outfielder of their
+ * team nearest the ball. Their input goes last in stepMatch's list.
+ */
+export function addController(state: MatchState, team: Team): Controller {
+  const c: Controller = { team, player: -1, switchLockout: 0 };
+  state.controllers.push(c);
+  c.player = nearestOutfielder(state, c).id;
+  syncControlled(state);
+  return c;
+}
+
+/** A human leaves mid-match (online: a guest dropped): the AI takes their player over. */
+export function removeController(state: MatchState, index: number): void {
+  const c = state.controllers[index];
+  if (!c) return;
+  const p = state.players[c.player];
+  if (p) {
+    p.shootHeld = false;
+    p.shootHeldTime = 0;
+    p.pendingKick = null;
+  }
+  state.controllers.splice(index, 1);
+  syncControlled(state);
+}
+
+/** The input index of the human controlling this player, or -1 (AI). */
+export function controllerOf(state: MatchState, id: number): number {
+  return state.controllers.findIndex((c) => c.player === id);
 }
 
 export function resetKickoff(state: MatchState): void {
@@ -127,8 +181,7 @@ export function resetKickoff(state: MatchState): void {
     resetPlayer(p);
     if (p.sentOff) parkOffPitch(p);
   }
-  state.controlled = kickoffTaker(state);
-  state.switchLockout = 0;
+  assignControllers(state);
   state.ballOwner = -1;
   state.possession = null;
   state.controlTeam = null;
@@ -156,15 +209,22 @@ export function restartMatch(state: MatchState): void {
 }
 
 /** The player under human control. */
-export function humanPlayer(state: MatchState): PlayerState {
-  return state.players[state.controlled];
+/** The player a human controls (default: the first, the local player offline). */
+export function humanPlayer(state: MatchState, controller = 0): PlayerState {
+  return state.players[state.controllers[controller]?.player ?? 0];
 }
 
 // Scratch vectors for player body capsules.
 const capA = vec3();
 const capB = vec3();
 
-export function stepMatch(state: MatchState, input: PlayerInput, dt: number): void {
+/**
+ * One fixed step. `input`: the human's input, or one per human (state.controllers order; a missing
+ * one counts as no input).
+ */
+export function stepMatch(state: MatchState, input: PlayerInput | readonly PlayerInput[], dt: number): void {
+  const inputs: readonly PlayerInput[] = Array.isArray(input) ? input : [input as PlayerInput];
+  const inputOf = (i: number) => inputs[i] ?? NO_INPUT;
   const { events, ball, players } = state;
   events.length = 0;
   state.tick++;
@@ -172,13 +232,18 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
   // Full time: the ball settles, players stop. Set piece: players follow the set-piece script.
   const setPiece = state.phase === 'setPiece';
   const frozen = state.phase === 'fulltime' || setPiece;
-  state.switchLockout = Math.max(0, state.switchLockout - dt);
 
   // ---- defending controls that act on the team: Q (change player) and W (keeper rush, while held)
-  const human = players[state.controlled];
-  const defending = !frozen && playContext(state.possession, human.team) === 'defence';
-  if (defending && input.switchPlayer && !human.prevButtons.switchPlayer) manualSwitch(state, input);
-  updateKeeperRush(state, human.team, defending && input.keeperRush);
+  const rush: Partial<Record<Team, boolean>> = {};
+  state.controllers.forEach((c, i) => {
+    c.switchLockout = Math.max(0, c.switchLockout - dt);
+    const inp = inputOf(i);
+    const human = players[c.player];
+    const defending = !frozen && playContext(state.possession, c.team) === 'defence';
+    if (defending && inp.switchPlayer && !human.prevButtons.switchPlayer) manualSwitch(state, c, inp);
+    rush[c.team] = (rush[c.team] ?? false) || (defending && inp.keeperRush);
+  });
+  for (const team of Object.keys(rush) as Team[]) updateKeeperRush(state, team, rush[team]!);
 
   // ---- players (human input or AI)
   for (const p of players) {
@@ -187,12 +252,13 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
       continue;
     }
     // (state.setPiece, not `setPiece`: it ends mid-loop when the taker kicks; the rest wait a step.)
+    const ci = controllerOf(state, p.id);
     const cmd = state.setPiece
-      ? setPieceInput(state, p, input)
+      ? setPieceInput(state, p, ci >= 0 ? inputOf(ci) : null)
       : frozen
         ? NO_INPUT
-        : p.id === state.controlled
-          ? input
+        : ci >= 0
+          ? inputOf(ci)
           : aiInput(state, p);
     if (state.phase === 'play' && !frozen) maybeDive(state, p, dt, events);
     if (isDiveDown(p)) {
@@ -233,7 +299,7 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
         p.vel.x = p.vel.z = 0;
       }
     }
-    if (p.id !== state.controlled && events.some((e) => e.type === 'slide' && e.player === p.id)) {
+    if (ci < 0 && events.some((e) => e.type === 'slide' && e.player === p.id)) {
       p.slideCooldown = Math.max(p.slideCooldown, CONFIG.ai.slideCooldown); // AI tackle balance
     }
     if (result.kicked) {
@@ -247,7 +313,9 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
     const stop = events.find((e) => e.type === 'foul' && e.stopped);
     if (stop?.type === 'foul') awardSetPiece(state, players[stop.player], players[stop.victim]);
   }
-  if (players[state.controlled].sentOff) handOver(state, nearestOutfielder(state, human.team), input);
+  state.controllers.forEach((c, i) => {
+    if (players[c.player].sentOff) handOver(state, c, nearestOutfielder(state, c), inputOf(i));
+  });
   separatePlayers(players);
   holdOffBall(state);
   const holder = state.keeperHold ? players[state.keeperHold.player] : null;
@@ -293,7 +361,8 @@ export function stepMatch(state: MatchState, input: PlayerInput, dt: number): vo
     }
   }
 
-  if (!frozen) autoSwitch(state, input);
+  if (!frozen) state.controllers.forEach((c, i) => autoSwitch(state, c, inputOf(i)));
+  syncControlled(state);
 }
 
 function withoutActions(cmd: PlayerInput): PlayerInput {
@@ -426,81 +495,110 @@ function separatePlayers(players: PlayerState[]): void {
 const distToBall = (state: MatchState, q: PlayerState) =>
   Math.hypot(state.ball.pos.x - q.pos.x, state.ball.pos.z - q.pos.z);
 
+/** Players another human (not `c`) controls now. */
+function takenBy(state: MatchState, c: Controller): Set<number> {
+  return new Set(state.controllers.filter((o) => o !== c).map((o) => o.player));
+}
+
 /**
- * Human control follows the ball: to the home outfielder who gains control of it, otherwise
- * to the home outfielder nearest a loose or opposition ball (with hysteresis).
+ * Human control follows the ball: to the teammate (outfielder) who gains control of it, otherwise
+ * to the outfielder nearest a loose or opposition ball (with hysteresis). Never onto a teammate
+ * another human controls.
  */
-function autoSwitch(state: MatchState, input: PlayerInput): void {
+function autoSwitch(state: MatchState, c: Controller, input: PlayerInput): void {
   if (state.mode === 'solo') return;
   const { players } = state;
-  const current = players[state.controlled];
+  const current = players[c.player];
   const owner = state.ballOwner >= 0 ? players[state.ballOwner] : null;
+  const taken = takenBy(state, c);
+  const firstOfTeam = state.controllers.find((o) => o.team === c.team) === c;
 
-  // Your keeper has the ball in their hands: you take over to distribute it (X / D).
+  // Your keeper has the ball in their hands: you take over to distribute it (X / D). With more
+  // than one human on the team, the first one does.
   const holder = state.keeperHold ? players[state.keeperHold.player] : null;
   if (holder) {
-    if (holder.team === current.team && holder !== current) handOver(state, holder, input);
+    if (holder.team === c.team && holder !== current && firstOfTeam && !taken.has(holder.id)) {
+      handOver(state, c, holder, input);
+    }
     return;
   }
   // Ball released: back to the outfield straight away.
   if (current.role === 'keeper') {
-    const next = nearestOutfielder(state, current.team);
-    if (next !== current) handOver(state, next, input);
+    const next = nearestOutfielder(state, c);
+    if (next !== current) handOver(state, c, next, input);
     return;
   }
 
-  if (owner?.team === current.team) {
-    if (owner.role === 'outfield' && owner !== current) handOver(state, owner, input);
+  if (owner && owner.team === c.team) {
+    if (owner.role === 'outfield' && owner !== current && !taken.has(owner.id)) {
+      handOver(state, c, owner, input);
+    }
     return;
   }
-  if (state.switchLockout > 0 || isSliding(current)) return;
+  if (c.switchLockout > 0 || isSliding(current)) return;
   let nearest = current;
   for (const q of players) {
     if (
-      q.team === current.team &&
+      q.team === c.team &&
       q.role === 'outfield' &&
       !q.sentOff &&
+      !taken.has(q.id) &&
       distToBall(state, q) < distToBall(state, nearest)
     ) {
       nearest = q;
     }
   }
   if (distToBall(state, nearest) + CONFIG.ai.switchHysteresis < distToBall(state, current)) {
-    handOver(state, nearest, input);
+    handOver(state, c, nearest, input);
   }
 }
 
-/** The team's outfielder nearest the ball (the keeper if every outfielder has been sent off). */
-function nearestOutfielder(state: MatchState, team: Team): PlayerState {
+/**
+ * The outfielder of c's team nearest the ball that no other human controls (the keeper if every
+ * outfielder has been sent off or taken).
+ */
+function nearestOutfielder(state: MatchState, c: Controller): PlayerState {
+  const taken = takenBy(state, c);
   let best: PlayerState | null = null;
   for (const q of state.players) {
-    if (q.team !== team || q.role !== 'outfield' || q.sentOff) continue;
+    if (q.team !== c.team || q.role !== 'outfield' || q.sentOff || taken.has(q.id)) continue;
     if (!best || distToBall(state, q) < distToBall(state, best)) best = q;
   }
-  return best ?? state.players.find((q) => q.team === team && !q.sentOff) ?? state.players[state.controlled];
+  return (
+    best ??
+    state.players.find((q) => q.team === c.team && !q.sentOff && !taken.has(q.id)) ??
+    state.players[c.player]
+  );
 }
 
-/** Q while defending: change to the teammate nearest the ball (other than the current one). */
-function manualSwitch(state: MatchState, input: PlayerInput): void {
+/** Q while defending: change to the free teammate nearest the ball (other than the current one). */
+function manualSwitch(state: MatchState, c: Controller, input: PlayerInput): void {
   if (state.mode === 'solo') return;
-  const current = state.players[state.controlled];
+  const current = state.players[c.player];
+  const taken = takenBy(state, c);
   let best: PlayerState | null = null;
   for (const q of state.players) {
-    if (q === current || q.team !== current.team || q.role !== 'outfield' || q.sentOff) continue;
+    if (q === current || q.team !== c.team || q.role !== 'outfield' || q.sentOff || taken.has(q.id)) {
+      continue;
+    }
     if (!best || distToBall(state, q) < distToBall(state, best)) best = q;
   }
   if (!best) return;
-  handOver(state, best, input);
-  state.switchLockout = CONFIG.ai.manualSwitchLockout;
+  handOver(state, c, best, input);
+  c.switchLockout = CONFIG.ai.manualSwitchLockout;
 }
 
-function handOver(state: MatchState, next: PlayerState, input: PlayerInput): void {
-  const current = state.players[state.controlled];
-  // The player left behind must not fire a half-charged shot.
-  current.shootHeld = false;
-  current.shootHeldTime = 0;
-  current.pendingKick = null;
+/** Move a human onto another player. */
+export function handOver(state: MatchState, c: Controller, next: PlayerState, input: PlayerInput): void {
+  const current = state.players[c.player];
+  if (current && current !== next) {
+    // The player left behind must not fire a half-charged shot.
+    current.shootHeld = false;
+    current.shootHeldTime = 0;
+    current.pendingKick = null;
+  }
   // Buttons already held carry over without registering as a fresh press.
   for (const b of BUTTONS) next.prevButtons[b] = input[b];
-  state.controlled = next.id;
+  c.player = next.id;
+  syncControlled(state);
 }

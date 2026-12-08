@@ -688,6 +688,19 @@ body {
   white-space: nowrap;
 }
 
+/* The build's version (vite.config.ts appVersion), small in the corner. */
+.main-menu-version {
+  position: absolute;
+  right: var(--hud-inset);
+  bottom: var(--hud-inset);
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  opacity: 0.45;
+  white-space: nowrap;
+  user-select: text;
+}
+
 /* ------------------------------------------------------------ Customize (Figma "CUSTOMIZE" frame)
    Left: a scrolling column of options (700px in the 1400px frame) with the actions pinned to its
    bottom. Right: the live 3D preview over the blurred menu background. */
@@ -1678,4 +1691,375 @@ select.cz-input option {
 .admin button.is-on {
   background: #fff;
   color: #0a0c11;
+}
+
+/* ------------------------------------------------------------ ONLINE (client/net/lobby.ts): the
+   SETTINGS look (background, column, switches) with cards for the room, match and players. */
+.on-column {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  width: min(640px, 100% - 48px);
+  margin: 0 auto;
+  padding: 24px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.on-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: rgba(17, 21, 28, 0.88);
+}
+.on-card h2 {
+  margin: 0;
+  font: inherit;
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-box: trim-both cap alphabetic;
+}
+.on-card h2 small {
+  margin-left: 12px;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  opacity: 0.55;
+}
+.on-note {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  opacity: 0.7;
+}
+.on-status {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f4c430;
+}
+.settings .on-cta {
+  color: #202a35; /* .settings buttons inherit white */
+}
+.on-cta {
+  align-self: flex-start;
+  min-width: 180px;
+  height: 52px;
+  padding: 0 20px;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hud-panel);
+}
+.on-cta span {
+  text-box: trim-both cap alphabetic;
+}
+.on-cta:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.on-cta.is-on {
+  outline: 3px solid #4aa34c;
+  outline-offset: 3px;
+}
+.on-join {
+  display: flex;
+  gap: 12px;
+}
+.on-input {
+  box-sizing: border-box;
+  flex: 1;
+  height: 52px;
+  padding: 0 14px;
+  border: 3px solid #1e2130;
+  background: rgba(32, 42, 53, 0.6);
+  color: var(--hud-paper);
+  font: inherit;
+  font-size: 24px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  outline: none;
+}
+.on-input:focus {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+.on-room {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.on-label {
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.on-code {
+  margin-top: 10px;
+  font-size: 44px;
+  letter-spacing: 0.18em;
+}
+.on-teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.on-team {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.on-team-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 3px solid #1e2130;
+  background: rgba(32, 42, 53, 0.3);
+}
+.on-team-name {
+  flex: 1;
+  text-align: center;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+.on-arrow {
+  display: flex;
+  padding: 6px;
+  border: 0;
+  background: none;
+}
+.on-arrow img {
+  display: block;
+}
+.on-players {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.on-player {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  background: rgba(32, 42, 53, 0.45);
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.on-player.is-gone {
+  opacity: 0.45;
+}
+.on-side {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: #0a0c11;
+}
+.on-side--home {
+  background: #f1f1f1;
+}
+.on-side--away {
+  background: #9dadf1;
+}
+.on-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.on-name b {
+  margin-left: 6px;
+  font-weight: 400;
+  font-size: 12px;
+  opacity: 0.55;
+}
+.on-ping {
+  width: 70px;
+  text-align: right;
+  opacity: 0.7;
+}
+.on-ready {
+  width: 96px;
+  text-align: right;
+  font-size: 14px;
+}
+.on-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.st-tabs button:disabled {
+  cursor: default;
+}
+.st-tabs button:disabled:not(.is-on) span {
+  opacity: 0.45; /* read-only (guests see the host's choice) */
+}
+
+/* ONLINE lobby: QUICK GAME's team selection with each side's players over its panel. */
+.quick-game.online {
+  z-index: 35;
+}
+.quick-game.online button:disabled {
+  cursor: default;
+}
+.on-panel {
+  position: relative;
+  justify-content: flex-start;
+  flex-direction: column;
+  padding-top: 32px;
+}
+.on-panel .qg-panel-logo {
+  width: min(300px, 55%);
+  height: min(300px, 45%);
+}
+.on-panel.can-join {
+  cursor: pointer;
+}
+.on-panel.can-join:hover {
+  filter: brightness(1.12);
+}
+.qg-arrow:disabled {
+  opacity: 0.3;
+}
+.qg-arrow:disabled:hover {
+  background: var(--hud-panel);
+}
+.on-roster {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.on-roster-title {
+  align-self: flex-start;
+  padding: 6px 10px;
+  background: rgba(10, 12, 17, 0.75);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.on-roster ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.on-roster-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(10, 12, 17, 0.82);
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.on-roster-row.is-me {
+  box-shadow: inset 4px 0 0 var(--hud-paper);
+}
+.on-roster-row.is-gone {
+  opacity: 0.5;
+}
+.on-roster-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.on-roster-name b {
+  margin-left: 6px;
+  font-weight: 400;
+  font-size: 12px;
+  opacity: 0.55;
+}
+.on-roster-ping {
+  font-size: 14px;
+  opacity: 0.6;
+}
+.on-roster-ready {
+  min-width: 18px;
+  text-align: right;
+  color: #9ff6a1;
+}
+.on-roster-join {
+  align-self: center;
+  padding: 6px 12px;
+  background: rgba(10, 12, 17, 0.6);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.on-middle {
+  justify-content: flex-end;
+  padding-top: 120px;
+}
+.on-middle .on-room {
+  margin-bottom: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 10px;
+  background: rgba(10, 12, 17, 0.6);
+}
+.on-middle .on-code {
+  margin: 0;
+  font-size: 34px;
+  letter-spacing: 0.16em;
+}
+.on-copy {
+  padding: 8px 14px;
+  border: 0;
+  background: var(--hud-paper);
+  color: #202a35;
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.on-mode {
+  width: 100%;
+}
+.on-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.qg-next:disabled {
+  opacity: 0.5;
+}
+.qg-next.is-ready {
+  outline: 3px solid #4aa34c;
+  outline-offset: 3px;
+}
+.on-status--lobby {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  white-space: nowrap;
 }

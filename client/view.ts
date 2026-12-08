@@ -235,7 +235,10 @@ export class MatchView {
 
   private players: PlayerView[] = [];
   private playersFor: MatchState | null = null;
-  private myPlayer: MyPlayerSlot | null = null;
+  /** My Players in this match (yours offline; everyone's online), by player id. */
+  private myPlayers = new Map<number, MyPlayer>();
+  /** Which human this screen belongs to (state.controllers index; -1: nobody, e.g. a dropped guest). */
+  viewer = 0;
   /** The teams picked in QUICK GAME (null: the CONFIG.teams packs). */
   private teams: Record<Team, MatchTeam> | null = null;
   private readonly capsule = new THREE.CapsuleGeometry(P.radius, P.height - 2 * P.radius, 6, 16);
@@ -321,8 +324,10 @@ export class MatchView {
       view.animate(p, isHolding(curr, p), dt);
     });
 
-    const human = humanPlayer(curr);
-    this.marker.visible = !humanTakingSetPiece(curr); // in the shooter's view it would block the goal
+    const human = humanPlayer(curr, Math.max(0, this.viewer));
+    const playing = this.viewer >= 0 && this.viewer < curr.controllers.length;
+    // (In the shooter's view it would block the goal.)
+    this.marker.visible = playing && !humanTakingSetPiece(curr, this.viewer);
     this.marker.position.copy(this.players[human.id].root.position);
     const charge = chargeRatio(human);
     this.chargeRing.visible = human.shootHeld;
@@ -330,7 +335,7 @@ export class MatchView {
     this.chargeMat.color.copy(this.chargeLow).lerp(this.chargeHigh, charge);
 
     // Who a pass would go to: the way you face (the arrows turn you) picks the teammate.
-    const onBall = curr.ballOwner === human.id || humanTakingSetPiece(curr);
+    const onBall = playing && (curr.ballOwner === human.id || humanTakingSetPiece(curr, this.viewer));
     const target = onBall
       ? passTarget(human, curr.ball, Math.cos(human.facing), Math.sin(human.facing), curr.players)
       : null;
@@ -351,7 +356,8 @@ export class MatchView {
 
   /** Display name of a player's model (for the HUD), once loaded. */
   playerName(state: MatchState, p: PlayerState): Promise<string> | null {
-    if (this.myPlayer?.id === p.id) return Promise.resolve(hudName(this.myPlayer.settings));
+    const mine = this.myPlayers.get(p.id);
+    if (mine) return Promise.resolve(hudName(mine));
     const slot = this.slotOf(p);
     if (slot) return slotName(slot, this.library);
     const id = modelFor(state.mode, p);
@@ -371,9 +377,9 @@ export class MatchView {
     return team.slots[p.slot] ?? null;
   }
 
-  /** Put My Player in this player's place (null: nobody). Rebuilds the squad's meshes. */
-  setMyPlayer(slot: MyPlayerSlot | null): void {
-    this.myPlayer = slot;
+  /** Put My Players in these players' places (none: nobody). Rebuilds the squads' meshes. */
+  setMyPlayers(slots: readonly MyPlayerSlot[]): void {
+    this.myPlayers = new Map(slots.map((s) => [s.id, s.settings]));
     this.playersFor = null;
   }
 
@@ -383,9 +389,9 @@ export class MatchView {
   }
 
   private sourceFor(state: MatchState, p: PlayerState): ModelSource | null {
-    const mine = this.myPlayer?.id === p.id ? this.myPlayer.settings : null;
+    const mine = this.myPlayers.get(p.id) ?? null;
     if (mine) {
-      const home = this.teams?.home;
+      const home = this.teams?.[p.team];
       return () =>
         Promise.all([
           home?.kit ?? loadHomeKit(CONFIG.teams.home.models[0]),

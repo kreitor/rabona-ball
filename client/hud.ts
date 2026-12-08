@@ -38,6 +38,8 @@ export function formatClock(seconds: number): string {
  * state each frame and only writes to the DOM when a displayed value changes.
  */
 export class Hud {
+  /** Which human this screen belongs to (state.controllers index). */
+  viewer = 0;
   /** The clock and score appear twice: in the HUD and on the pause screen. */
   private readonly clocks = all('[data-bind="clock"]');
   private readonly scores: Record<Team, HTMLElement[]> = {
@@ -172,7 +174,7 @@ export class Hud {
     if (this.ref.until !== null && state.time > this.ref.until) this.hideDecision();
 
     // Charge fills the four segments one after another.
-    const human = humanPlayer(state);
+    const human = humanPlayer(state, Math.max(0, this.viewer));
     const who = `${state.mode}:${human.id}`;
     if (who !== this.last.who) {
       this.last.who = who;
@@ -189,7 +191,7 @@ export class Hud {
       ? chargeRatio(human)
       : isHolding(state, human)
         ? holdRemaining(state)
-        : humanTakingSetPiece(state)
+        : humanTakingSetPiece(state, this.viewer)
           ? setPieceTimeLeft(state)
           : 0;
     if (charge !== this.last.charge) {
